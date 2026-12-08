@@ -29,6 +29,7 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
       <label style="display:flex;gap:8px;align-items:center"><input id="featured" type="checkbox"> 設為精選新聞</label>
       <div class="row" style="display:flex;gap:12px;flex-wrap:wrap">
         <button class="button" type="submit" id="save-button">儲存草稿</button>
+        <button class="category-chip" type="button" id="withdraw-publish" hidden>撤回為草稿</button>
         <button class="category-chip" type="button" id="save-publish">儲存並發布</button>
         <a class="category-chip" href="/admin/news/">取消</a>
       </div>
@@ -133,6 +134,28 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
     if (confirm('確定儲存並立即發布這則新聞？')) save('published');
   });
 
+  $('withdraw-publish').addEventListener('click', async () => {
+    if (!existing?.id || existing.status !== 'published') return;
+    if (!confirm('確定撤回這份每日新聞？撤回後公開頁面將不再顯示，內容會保留為草稿供編修。')) return;
+    $('withdraw-publish').disabled = true;
+    statusNode.textContent = '正在撤回為草稿…';
+    try {
+      const { data, error } = await supabase.from('blog_news_articles')
+        .update({ status: 'draft', published_at: null })
+        .eq('id', existing.id).eq('status', 'published').select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('資料未更新；可能已被其他操作修改，請重新整理後再試。');
+      existing.status = 'draft';
+      existing.published_at = null;
+      $('withdraw-publish').hidden = true;
+      $('save-button').textContent = '儲存草稿';
+      statusNode.textContent = '已撤回為草稿。現在可以修改內容，完成後再按「儲存並發布」。';
+    } catch (error) {
+      statusNode.textContent = '撤回失敗：' + (error?.message || '未知錯誤');
+      $('withdraw-publish').disabled = false;
+    }
+  });
+
   try {
     await verifyAdmin();
     if (!isNew) {
@@ -141,8 +164,9 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
       if (!data) throw new Error('找不到這則新聞。');
       existing = data;
       fill(data);
-      $('editor-heading').textContent = '編輯新聞';
-      $('save-button').textContent = '儲存修改';
+      $('editor-heading').textContent = data.content_type === 'daily_briefing' ? '編輯每日新聞' : '編輯新聞';
+      $('save-button').textContent = data.status === 'published' ? '儲存修改並維持發布' : '儲存草稿';
+      $('withdraw-publish').hidden = data.status !== 'published';
     }
   } catch (error) {
     statusNode.textContent = '無法開啟編輯器：' + (error?.message || '未知錯誤');
