@@ -107,6 +107,11 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
       tr.append(publicCell);
 
       const operation = document.createElement('td');
+      const editLink = document.createElement('a');
+      editLink.className = 'category-chip';
+      editLink.href = base + 'admin/news/edit/?id=' + encodeURIComponent(item.id);
+      editLink.textContent = '編修';
+      operation.append(editLink);
       if (item.status === 'published') {
         operation.append(actionButton('撤回為草稿', () => changeStatus(item, 'draft')));
       } else if (item.status === 'draft') {
