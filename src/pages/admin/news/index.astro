@@ -1,8 +1,6 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import AdminNav from '../../../components/AdminNav.astro';
-const supabaseUrl = 'https://aaynitbvfhxttrmlmvlf.supabase.co';
-const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
 ---
 <BaseLayout title="新聞管理｜拾光誌">
   <main class="container admin-shell">
@@ -42,16 +40,13 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
   </main>
 </BaseLayout>
 
-<script is:inline type="module" define:vars={{ supabaseUrl, publishableKey, basePath: import.meta.env.BASE_URL }}>
-  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-  const supabase=createClient(supabaseUrl,publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+<script is:inline type="module" define:vars={{ basePath: import.meta.env.BASE_URL }}>
   const base=basePath.endsWith('/')?basePath:basePath+'/';
   const rows=document.getElementById('admin-news-rows'),status=document.getElementById('admin-news-status');
   const batchRows=document.getElementById('admin-batch-rows'),batchStatus=document.getElementById('batch-status');
-  let accessToken='';
   const cell=value=>{const td=document.createElement('td');td.textContent=value??'';return td;};
   const actionButton=(label,handler)=>{const button=document.createElement('button');button.type='button';button.className='category-chip';button.textContent=label;button.addEventListener('click',handler);return button;};
-  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
+  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
   async function loadNews(){
     const {articles=[]}=await api('/api/admin/news');document.getElementById('stat-total').textContent=String(articles.length);
     document.getElementById('stat-published').textContent=String(articles.filter(x=>x.status==='published').length);
@@ -80,6 +75,6 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
     batches.forEach(batch=>{const tr=document.createElement('tr'),created=batch.created_at?new Date(batch.created_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'';
       tr.append(cell(batch.batch_date),cell(batch.total_count),cell(batch.accepted_count),cell(batch.duplicate_count),cell(batch.rejected_count),cell(batch.status),cell(created));batchRows.append(tr);});
   }
-  try{const {data,error}=await supabase.auth.getSession();if(error||!data.session)throw new Error('登入狀態已失效，請重新登入。');accessToken=data.session.access_token;await Promise.all([loadNews(),loadBatches()]);}
+  try{const session=await fetch('/api/auth/session',{cache:'no-store'});if(!session.ok)throw new Error('登入狀態已失效，請重新登入。');await Promise.all([loadNews(),loadBatches()]);}
   catch(error){status.textContent='新聞資料載入失敗：'+(error?.message||'未知錯誤');batchStatus.textContent='匯入批次載入失敗：'+(error?.message||'未知錯誤');}
 </script>
