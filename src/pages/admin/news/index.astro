@@ -44,166 +44,42 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
 
 <script is:inline type="module" define:vars={{ supabaseUrl, publishableKey, basePath: import.meta.env.BASE_URL }}>
   import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-  const supabase = createClient(supabaseUrl, publishableKey);
-  const base = basePath.endsWith('/') ? basePath : basePath + '/';
-  const rows = document.getElementById('admin-news-rows');
-  const status = document.getElementById('admin-news-status');
-  const batchRows = document.getElementById('admin-batch-rows');
-  const batchStatus = document.getElementById('batch-status');
-
-  const cell = (value) => {
-    const td = document.createElement('td');
-    td.textContent = value ?? '';
-    return td;
-  };
-  const actionButton = (label, handler) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'category-chip';
-    button.textContent = label;
-    button.addEventListener('click', handler);
-    return button;
-  };
-
-  async function loadNews() {
-    const { data, error } = await supabase
-      .from('blog_news_articles')
-      .select('id,title,slug,news_date,category,status,content_type,published_at,created_at')
-      .order('news_date', { ascending: false })
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    const articles = data ?? [];
-    document.getElementById('stat-total').textContent = String(articles.length);
-    document.getElementById('stat-published').textContent = String(articles.filter((item) => item.status === 'published').length);
-    document.getElementById('stat-draft').textContent = String(articles.filter((item) => item.status !== 'published').length);
-    status.textContent = '已連線 Supabase，共讀取 ' + articles.length + ' 筆新聞。';
-
-    rows.replaceChildren();
-    if (!articles.length) {
-      const tr = document.createElement('tr');
-      const td = cell('目前尚無新聞資料；請使用「匯入新聞」建立草稿。');
-      td.colSpan = 7;
-      tr.append(td);
-      rows.append(tr);
-      return;
-    }
-    articles.forEach((item) => {
-      const tr = document.createElement('tr');
-      tr.append(
-        cell(item.title),
-        cell(item.news_date),
-        cell(item.category),
-        cell(item.content_type === 'daily_briefing' ? '每日摘要' : '單則新聞'),
-        cell(item.status === 'published' ? '已發布' : item.status === 'draft' ? '草稿' : '已封存')
-      );
-      const publicCell = document.createElement('td');
-      if (item.status === 'published') {
-        const a = document.createElement('a');
-        a.className = 'text-link';
-        a.href = base + 'news/?slug=' + encodeURIComponent(item.slug);
-        a.textContent = '查看';
-        publicCell.append(a);
-      } else publicCell.textContent = '尚未公開';
-      tr.append(publicCell);
-
-      const operation = document.createElement('td');
-      const editLink = document.createElement('a');
-      editLink.className = 'category-chip';
-      editLink.href = base + 'admin/news/edit/?id=' + encodeURIComponent(item.id);
-      editLink.textContent = '編修';
-      operation.append(editLink);
-      if (item.status === 'published') {
-        operation.append(actionButton('撤回為草稿', () => changeStatus(item, 'draft')));
-      } else if (item.status === 'draft') {
-        operation.append(actionButton('確認發布', () => changeStatus(item, 'published')));
-      } else {
-        operation.append(actionButton('重新開放為草稿', () => changeStatus(item, 'draft')));
-      }
-      tr.append(operation);
-      rows.append(tr);
+  const supabase=createClient(supabaseUrl,publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  const base=basePath.endsWith('/')?basePath:basePath+'/';
+  const rows=document.getElementById('admin-news-rows'),status=document.getElementById('admin-news-status');
+  const batchRows=document.getElementById('admin-batch-rows'),batchStatus=document.getElementById('batch-status');
+  let accessToken='';
+  const cell=value=>{const td=document.createElement('td');td.textContent=value??'';return td;};
+  const actionButton=(label,handler)=>{const button=document.createElement('button');button.type='button';button.className='category-chip';button.textContent=label;button.addEventListener('click',handler);return button;};
+  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
+  async function loadNews(){
+    const {articles=[]}=await api('/api/admin/news');document.getElementById('stat-total').textContent=String(articles.length);
+    document.getElementById('stat-published').textContent=String(articles.filter(x=>x.status==='published').length);
+    document.getElementById('stat-draft').textContent=String(articles.filter(x=>x.status!=='published').length);
+    status.textContent='已連線 Cloudflare D1，共讀取 '+articles.length+' 筆新聞。';rows.replaceChildren();
+    if(!articles.length){const tr=document.createElement('tr'),td=cell('目前尚無新聞資料；請使用「匯入新聞」建立草稿。');td.colSpan=7;tr.append(td);rows.append(tr);return;}
+    articles.forEach(item=>{const tr=document.createElement('tr');tr.append(cell(item.title),cell(item.news_date),cell(item.category),cell(item.content_type==='daily_briefing'?'每日摘要':'單則新聞'),cell(item.status==='published'?'已發布':item.status==='draft'?'草稿':'已封存'));
+      const publicCell=document.createElement('td');if(item.status==='published'){const a=document.createElement('a');a.className='text-link';a.href=base+'news/?slug='+encodeURIComponent(item.slug);a.textContent='查看';publicCell.append(a);}else publicCell.textContent='尚未公開';tr.append(publicCell);
+      const operation=document.createElement('td'),edit=document.createElement('a');edit.className='category-chip';edit.href=base+'admin/news/edit/?id='+encodeURIComponent(item.id);edit.textContent='編修';operation.append(edit);
+      if(item.status==='published')operation.append(actionButton('撤回為草稿',()=>changeStatus(item,'draft')));
+      else if(item.status==='draft')operation.append(actionButton('確認發布',()=>changeStatus(item,'published')));
+      else operation.append(actionButton('重新開放為草稿',()=>changeStatus(item,'draft')));
+      tr.append(operation);rows.append(tr);
     });
   }
-
-  async function changeStatus(item, nextStatus) {
-    const verb = nextStatus === 'published' ? '發布' : '改回草稿';
-    if (!confirm('確定將「' + item.title + '」' + verb + '？')) return;
-    status.textContent = '正在更新新聞狀態…';
-    const payload = nextStatus === 'published'
-      ? { status: 'published', published_at: new Date().toISOString() }
-      : { status: 'draft', published_at: null };
-    const { data, error } = await supabase.from('blog_news_articles')
-      .update(payload).eq('id', item.id).select('id').maybeSingle();
-    if (error) {
-      status.textContent = '更新失敗：' + error.message;
-      return;
-    }
-    if (!data) {
-      status.textContent = '更新未完成：資料未變更，請重新登入或確認管理者權限。';
-      return;
-    }
-    await loadNews();
+  async function changeStatus(item,nextStatus){
+    const verb=nextStatus==='published'?'發布':'改回草稿';if(!confirm('確定將「'+item.title+'」'+verb+'？'))return;
+    status.textContent='正在更新新聞狀態…';
+    try{await api('/api/admin/news/'+encodeURIComponent(item.id),{method:'PUT',body:JSON.stringify({...item,status:nextStatus,published_at:nextStatus==='published'?(item.published_at||new Date().toISOString()):null})});await loadNews();}
+    catch(error){status.textContent='更新失敗：'+(error.message||'未知錯誤');}
   }
-
-  async function deleteNews(item) {
-    const confirmed = confirm('確定永久刪除「' + item.title + '」？此操作無法復原。');
-    if (!confirmed) return;
-    status.textContent = '正在刪除新聞…';
-    const { data, error } = await supabase.from('blog_news_articles')
-      .delete().eq('id', item.id).select('id').maybeSingle();
-    if (error) {
-      status.textContent = '刪除失敗：' + error.message;
-      return;
-    }
-    if (!data) {
-      status.textContent = '刪除未完成：資料未變更，請確認管理者權限。';
-      return;
-    }
-    await loadNews();
+  async function loadBatches(){
+    const {batches=[]}=await api('/api/admin/news-batches');document.getElementById('stat-batches').textContent=String(batches.length);
+    batchStatus.textContent='最近 '+batches.length+' 個匯入批次。';batchRows.replaceChildren();
+    if(!batches.length){const tr=document.createElement('tr'),td=cell('尚無手動匯入紀錄。');td.colSpan=7;tr.append(td);batchRows.append(tr);return;}
+    batches.forEach(batch=>{const tr=document.createElement('tr'),created=batch.created_at?new Date(batch.created_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'';
+      tr.append(cell(batch.batch_date),cell(batch.total_count),cell(batch.accepted_count),cell(batch.duplicate_count),cell(batch.rejected_count),cell(batch.status),cell(created));batchRows.append(tr);});
   }
-
-  async function loadBatches() {
-    const { data, error } = await supabase.from('blog_news_import_batches')
-      .select('id,batch_date,total_count,accepted_count,duplicate_count,rejected_count,status,created_at')
-      .order('created_at', { ascending: false }).limit(20);
-    if (error) throw error;
-    const batches = data ?? [];
-    document.getElementById('stat-batches').textContent = String(batches.length);
-    batchStatus.textContent = '最近 ' + batches.length + ' 個匯入批次。';
-    batchRows.replaceChildren();
-    if (!batches.length) {
-      const tr = document.createElement('tr');
-      const td = cell('尚無手動匯入紀錄。');
-      td.colSpan = 7;
-      tr.append(td);
-      batchRows.append(tr);
-      return;
-    }
-    batches.forEach((batch) => {
-      const tr = document.createElement('tr');
-      const created = batch.created_at ? new Date(batch.created_at).toLocaleString('zh-TW') : '';
-      tr.append(
-        cell(batch.batch_date),
-        cell(batch.total_count),
-        cell(batch.accepted_count),
-        cell(batch.duplicate_count),
-        cell(batch.rejected_count),
-        cell(batch.status),
-        cell(created)
-      );
-      batchRows.append(tr);
-    });
-  }
-
-  try {
-    const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (userError || !userData?.user) throw new Error('登入狀態已失效，請重新登入。');
-    const { data: adminRow, error: adminError } = await supabase.from('blog_admins')
-      .select('user_id').eq('user_id', userData.user.id).maybeSingle();
-    if (adminError) throw adminError;
-    if (!adminRow) throw new Error('目前帳號不在網站管理者名單內。');
-    await Promise.all([loadNews(), loadBatches()]);
-  } catch (error) {
-    status.textContent = '新聞資料載入失敗：' + (error?.message || '未知錯誤');
-    batchStatus.textContent = '匯入批次載入失敗：' + (error?.message || '未知錯誤');
-  }
+  try{const {data,error}=await supabase.auth.getSession();if(error||!data.session)throw new Error('登入狀態已失效，請重新登入。');accessToken=data.session.access_token;await Promise.all([loadNews(),loadBatches()]);}
+  catch(error){status.textContent='新聞資料載入失敗：'+(error?.message||'未知錯誤');batchStatus.textContent='匯入批次載入失敗：'+(error?.message||'未知錯誤');}
 </script>
