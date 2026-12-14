@@ -54,7 +54,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
           setup_already_completed: '首次帳號設定已完成，請直接登入。',
           invalid_setup_data: '請確認 Email 格式及密碼長度至少 12 個字元。'
         };
-        const detail = data.phase ? `（診斷階段：${data.phase}）` : '';
+        const diagnostics = [data.phase ? `診斷階段：${data.phase}` : '', data.reason ? `原因：${data.reason}` : ''].filter(Boolean).join('；');
+        const detail = diagnostics ? `（${diagnostics}）` : '';
         throw new Error((messages[data.error] || data.error || '操作失敗，請稍後再試。') + detail);
       }
       return data;
