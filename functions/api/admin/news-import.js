@@ -34,7 +34,7 @@ export async function onRequestPost({ request, env }) {
     const total = items.length + rejected;
     const statements = [
       env.BLOG_DB.prepare(
-        "INSERT INTO blog_news_import_batches (id,batch_date,raw_content,total_count,accepted_count,duplicate_count,rejected_count,status,imported_by,created_at,updated_at) VALUES (?,?,?,?,0,0,?,'processing',?,?,?)"
+        "INSERT INTO blog_news_import_batches (id,batch_date,raw_content,total_count,accepted_count,duplicate_count,rejected_count,status,imported_by,created_at,updated_at) VALUES (?,?,?,?,0,0,?,'draft',?,?,?)"
       ).bind(batchId, batchDate, raw, total, rejected, auth.user.id, now, now)
     ];
     for (const item of items) {
@@ -50,10 +50,9 @@ export async function onRequestPost({ request, env }) {
     statements.push(env.BLOG_DB.prepare(
       "UPDATE blog_news_import_batches SET accepted_count=(SELECT COUNT(*) FROM blog_news_articles WHERE batch_id=?), duplicate_count=?-(SELECT COUNT(*) FROM blog_news_articles WHERE batch_id=?), status='completed', updated_at=? WHERE id=?"
     ).bind(batchId, items.length, batchId, now, batchId));
-    const audit = { batch_id: batchId, total_count: total, accepted_count: null, rejected_count: rejected, status: "completed" };
     statements.push(env.BLOG_DB.prepare(
-      "INSERT INTO blog_audit_logs (actor_id,actor_label,action,entity_type,entity_id,summary,after_data,request_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
-    ).bind(auth.user.id, auth.admin.display_name || auth.admin.email, "create", "news_import_batch", batchId, "匯入新聞批次（" + items.length + " 則候選）", JSON.stringify(audit), crypto.randomUUID(), now));
+      "INSERT INTO blog_audit_logs (actor_id,actor_label,action,entity_type,entity_id,summary,after_data,request_id,created_at) VALUES (?,?,?,?,?,?,json_object('batch_id',?,'total_count',?,'accepted_count',(SELECT accepted_count FROM blog_news_import_batches WHERE id=?),'duplicate_count',(SELECT duplicate_count FROM blog_news_import_batches WHERE id=?),'rejected_count',?,'status','completed'),?,?)"
+    ).bind(auth.user.id, auth.admin.display_name || auth.admin.email, "create", "news_import_batch", batchId, "匯入新聞批次（" + items.length + " 則候選）", batchId, total, batchId, batchId, rejected, crypto.randomUUID(), now));
     statements.push(env.BLOG_DB.prepare(
       "SELECT id,total_count,accepted_count,duplicate_count,rejected_count,status FROM blog_news_import_batches WHERE id=?"
     ).bind(batchId));
