@@ -1,8 +1,6 @@
 ---
 import BaseLayout from '../../../../layouts/BaseLayout.astro';
 import AdminNav from '../../../../components/AdminNav.astro';
-const supabaseUrl = 'https://aaynitbvfhxttrmlmvlf.supabase.co';
-const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
 ---
 <BaseLayout title="編輯新聞｜拾光誌">
   <main class="container admin-shell">
@@ -37,13 +35,11 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
     </form>
   </main>
 </BaseLayout>
-<script is:inline type="module" define:vars={{ supabaseUrl, publishableKey, basePath: import.meta.env.BASE_URL }}>
-  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-  const supabase=createClient(supabaseUrl,publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+<script is:inline type="module" define:vars={{ basePath: import.meta.env.BASE_URL }}>
   const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),recordId=params.get('id'),isNew=params.get('new')==='1'||!recordId,statusNode=$('editor-status');
-  let existing=null,accessToken='';
+  let existing=null;
   const today=new Date();$('news-date').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
-  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
+  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
   function fill(item){$('title').value=item.title||'';$('news-date').value=item.news_date||$('news-date').value;$('category').value=item.category||'';$('content-type').value=item.content_type||'article';$('slug').value=item.slug||'';$('source-name').value=item.source_name||'';$('source-url').value=item.source_url||'';$('summary').value=item.summary||'';$('content').value=item.content||'';let keywords=item.keywords||[];if(typeof keywords==='string'){try{keywords=JSON.parse(keywords);}catch{keywords=[];}}$('keywords').value=Array.isArray(keywords)?keywords.join(', '):'';$('featured').checked=!!item.is_featured;}
   function slugify(value){return value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
   $('title').addEventListener('input',()=>{if(isNew&&!$('slug').dataset.touched)$('slug').value=slugify($('title').value);});
@@ -68,7 +64,7 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
   $('save-publish').addEventListener('click',()=>{if(confirm('確定儲存並立即發布這則新聞？'))save('published');});
   $('withdraw-publish').addEventListener('click',()=>{if(!existing?.id||existing.status!=='published')return;if(confirm('確定撤回這份每日新聞？撤回後公開頁面將不再顯示，內容會保留為草稿供編修。'))save('draft');});
   try{
-    const {data,error}=await supabase.auth.getSession();if(error||!data.session)throw new Error('登入狀態已失效，請重新登入。');accessToken=data.session.access_token;
+    const session=await fetch('/api/auth/session',{cache:'no-store'});if(!session.ok)throw new Error('登入狀態已失效，請重新登入。');
     if(!isNew){const {article}=await api('/api/admin/news/'+encodeURIComponent(recordId));if(!article)throw new Error('找不到這則新聞。');existing=article;fill(article);$('editor-heading').textContent=article.content_type==='daily_briefing'?'編輯每日新聞':'編輯新聞';$('save-button').textContent=article.status==='published'?'儲存修改並維持發布':'儲存草稿';$('withdraw-publish').hidden=article.status!=='published';}
   }catch(error){statusNode.textContent='無法開啟編輯器：'+(error?.message||'未知錯誤');$('save-button').disabled=true;$('save-publish').disabled=true;}
 </script>

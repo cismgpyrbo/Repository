@@ -36,20 +36,18 @@ import AdminNav from '../../components/AdminNav.astro';
         <li>這個比對只讀取資料，不會把任一邊的內容覆寫到另一邊。</li>
         <li>筆數、主鍵及欄位內容全部一致，才算資料比對通過。</li>
         <li>圖片檔案目前仍位於 Supabase Storage；本檢查比對的是媒體中繼資料與路徑。</li>
-        <li>管理者登入仍使用 Supabase Auth，D1 API 會再次驗證管理者名單。</li>
+        <li>管理者登入使用 Cloudflare D1 Session；Supabase 只作為遷移期間的唯讀比對來源。</li>
       </ul>
     </section>
   </main>
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
-    const supabase=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const $=s=>document.querySelector(s);
     const labels={blog_admins:'管理者',blog_categories:'文章分類',blog_tags:'文章標籤',blog_news_import_batches:'新聞匯入批次',blog_media:'媒體庫',blog_posts:'文章',blog_post_tags:'文章標籤關聯',blog_news_articles:'新聞文章',blog_site_settings:'網站設定',blog_audit_logs:'操作紀錄'};
     $('#run-check').addEventListener('click',async()=>{
       const button=$('#run-check');button.disabled=true;button.textContent='比對中…';$('#check-status').textContent='正在分別讀取 Supabase 與 Cloudflare D1，請稍候…';$('#check-summary').hidden=true;$('#check-details').hidden=true;
       try{
-        const {data:{session},error}=await supabase.auth.getSession();if(error||!session)throw new Error('登入狀態已失效，請重新登入。');
-        const response=await fetch('/api/admin/migration-check',{headers:{Authorization:'Bearer '+session.access_token,Accept:'application/json'}});
+        const session=await fetch('/api/auth/session',{cache:'no-store'});if(!session.ok)throw new Error('登入狀態已失效，請重新登入。');
+        const response=await fetch('/api/admin/migration-check',{headers:{Accept:'application/json'}});
         const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||data.error||('HTTP '+response.status));
         const rows=$('#check-rows');rows.replaceChildren();
         data.comparisons.forEach(item=>{

@@ -71,15 +71,13 @@ import AdminNav from '../../components/AdminNav.astro';
   </dialog>
 
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
     import { marked } from 'https://esm.sh/marked@15.0.7';
     import DOMPurify from 'https://esm.sh/dompurify@3.2.6';
-    const supabase=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const $=selector=>document.querySelector(selector),editor=$('#editor-panel'),form=$('#post-form'),message=$('#form-message'),saveButton=$('#save-post');
-    let sessionUser=null,accessToken='',posts=[],categories=[],tags=[],postTags=[],mediaItems=[],previewVisible=false;
+    let sessionUser=null,posts=[],categories=[],tags=[],postTags=[],mediaItems=[],previewVisible=false;
     const contentEditor=$('#post-content');
     const imageUrl=path=>'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+String(path||'').split('/').map(encodeURIComponent).join('/');
-    const api=async(path,options={})=>{const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;};
+    const api=async(path,options={})=>{const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;};
     function insertAtCursor(text){const start=contentEditor.selectionStart,end=contentEditor.selectionEnd,value=contentEditor.value;contentEditor.value=value.slice(0,start)+text+value.slice(end);contentEditor.focus();contentEditor.selectionStart=contentEditor.selectionEnd=start+text.length;updateContentPreview();}
     function updateContentPreview(){if(previewVisible)$('#content-preview').innerHTML=DOMPurify.sanitize(marked.parse(contentEditor.value||''));}
     function renderMediaPicker(){const q=$('#media-picker-search').value.trim().toLowerCase(),grid=$('#media-picker-grid');grid.replaceChildren();const items=mediaItems.filter(x=>(x.file_name+' '+(x.alt_text||'')).toLowerCase().includes(q));if(!items.length){$('#media-picker-message').textContent='沒有符合條件的圖片。';return;}$('#media-picker-message').textContent='選擇圖片即可插入游標位置。';items.forEach(item=>{const button=document.createElement('button');button.type='button';button.className='media-picker-item';const img=document.createElement('img');img.src=imageUrl(item.storage_path);img.alt=item.alt_text||item.file_name;img.loading='lazy';const name=document.createElement('span');name.textContent=item.file_name;button.append(img,name);button.addEventListener('click',()=>{insertAtCursor('\n\n!['+(item.alt_text||item.file_name).replace(/[\\[\\]]/g,'')+']('+imageUrl(item.storage_path)+')\n\n');$('#media-picker-dialog').close();});grid.append(button);});}
@@ -105,7 +103,7 @@ import AdminNav from '../../components/AdminNav.astro';
     $('#toggle-preview').addEventListener('click',()=>{previewVisible=!previewVisible;$('#content-preview-panel').hidden=!previewVisible;$('#toggle-preview').textContent=previewVisible?'關閉預覽':'預覽文章';$('#toggle-preview').setAttribute('aria-pressed',String(previewVisible));updateContentPreview();});
     contentEditor.addEventListener('input',updateContentPreview);$('#close-editor').addEventListener('click',closeEditor);$('#cancel-edit').addEventListener('click',closeEditor);form.addEventListener('submit',savePost);$('#admin-search').addEventListener('input',renderPosts);$('#status-filter').addEventListener('change',renderPosts);$('#category-form').addEventListener('submit',createCategory);$('#post-cover-image').addEventListener('change',updateCoverPreview);
     $('#post-title').addEventListener('input',()=>{if(!$('#post-id').value&&!$('#post-slug').dataset.edited)$('#post-slug').value=slugify($('#post-title').value);});$('#post-slug').addEventListener('input',()=>{$('#post-slug').dataset.edited='true';});$('#post-slug').addEventListener('change',()=>{$('#post-slug').value=$('#post-slug').value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});$('#category-name').addEventListener('input',()=>{if(!$('#category-slug').dataset.edited)$('#category-slug').value=slugify($('#category-name').value);});$('#category-slug').addEventListener('input',()=>{$('#category-slug').dataset.edited='true';});
-    try{const {data:{session},error}=await supabase.auth.getSession();if(error)throw error;if(!session)throw new Error('登入狀態已失效，請重新登入。');accessToken=session.access_token;sessionUser=session.user;await loadData();}catch(error){$('#list-message').textContent='無法載入文章資料：'+(error?.message||'未知錯誤');}
+    try{const response=await fetch('/api/auth/session',{cache:'no-store'});if(!response.ok)throw new Error('登入狀態已失效，請重新登入。');const auth=await response.json();sessionUser=auth.admin;await loadData();}catch(error){$('#list-message').textContent='無法載入文章資料：'+(error?.message||'未知錯誤');}
   </script>
 
   <style>
