@@ -22,8 +22,6 @@ import AdminNav from '../../components/AdminNav.astro';
     <dialog id="audit-detail" class="detail-dialog"><div class="section-heading"><h2 class="serif">異動詳細資料</h2><button type="button" id="close-detail" class="category-chip">關閉</button></div><p id="detail-summary" class="muted"></p><h3>異動前</h3><pre id="detail-before"></pre><h3>異動後</h3><pre id="detail-after"></pre><p id="detail-request" class="muted"></p></dialog>
   </main>
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
-    const db=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const $=s=>document.querySelector(s),size=50;let rows=[],page=0,total=0;
     const entity={post:'文章',media:'圖片',news:'新聞',news_import_batch:'新聞匯入',category:'分類',tag:'標籤',post_tag:'文章標籤'};
     const action={create:'新增',update:'修改',delete:'刪除',publish:'發布',unpublish:'取消發布',upload:'上傳',archive:'封存',restore:'還原'};
@@ -36,9 +34,9 @@ import AdminNav from '../../components/AdminNav.astro';
       $('#audit-page').textContent='第 '+(page+1)+' 頁／共 '+Math.max(1,Math.ceil(filteredRows.length/size))+' 頁';$('#audit-prev').disabled=page===0;$('#audit-next').disabled=start+size>=filteredRows.length;}
     async function load(){
       $('#audit-status').textContent='正在載入操作紀錄…';
-      const {data:{session},error:se}=await db.auth.getSession();
-      if(se||!session)throw new Error('登入狀態已失效，請重新登入。');
-      const response=await fetch('/api/admin/audit',{headers:{Authorization:'Bearer '+session.access_token,Accept:'application/json'}});
+      const sessionResponse=await fetch('/api/auth/session',{cache:'no-store'});
+      if(!sessionResponse.ok)throw new Error('登入狀態已失效，請重新登入。');
+      const response=await fetch('/api/admin/audit',{headers:{Accept:'application/json'}});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(payload.error||('HTTP '+response.status));
       rows=payload.logs||[];total=payload.total||0;page=0;
