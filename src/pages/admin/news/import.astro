@@ -12,7 +12,7 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
       <h1 class="serif">每日新聞匯入</h1>
       <a class="category-chip" href="/admin/">返回管理後台</a>
     </div>
-    <p class="muted">貼上 Meta AI 原始新聞內容，系統會解析多則新聞、檢查必要欄位及網址，再將通過檢查的內容一次寫入 Supabase。所有手動匯入內容預設為「草稿」，不會直接公開。</p>
+    <p class="muted">貼上 Meta AI 原始新聞內容，系統會解析多則新聞、檢查必要欄位及網址，再將通過檢查的內容一次寫入 Cloudflare D1。所有手動匯入內容預設為「草稿」，不會直接公開。</p>
 
     <section class="admin-panel">
       <label for="news-input"><strong>Meta AI 新聞內容</strong></label>
@@ -237,29 +237,25 @@ detail: 第二則詳細整理"></textarea>
     const selected = parsedItems.filter((item) => item.valid && item.selected);
     if (!selected.length) return;
     const rejectedCount = parsedItems.length - selected.length;
-    if (!confirm('確定將 ' + selected.length + ' 則新聞匯入 Supabase？\n匯入後全部會是草稿，不會直接公開。')) return;
+    if (!confirm('確定將 ' + selected.length + ' 則新聞匯入 Cloudflare D1？\n匯入後全部會是草稿，不會直接公開。')) return;
 
     importButton.disabled = true;
     importStatus.textContent = '正在確認管理者身分並寫入資料庫…';
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
-      if (userError || !userData?.user) throw new Error('登入狀態已失效，請重新登入。');
-      const { data: adminRow, error: adminError } = await supabase
-        .from('blog_admins').select('user_id').eq('user_id', userData.user.id).maybeSingle();
-      if (adminError) throw adminError;
-      if (!adminRow) throw new Error('目前帳號不在網站管理者名單內。');
-
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData?.session) throw new Error('登入狀態已失效，請重新登入。');
+      const accessToken = sessionData.session.access_token;
       const payload = selected.map(({ title, date, category, source, url, summary, detail, keywords, slug, content_type }) => ({
         title, date, category, source, url, summary, detail, keywords, slug, content_type
       }));
-      const { data, error } = await supabase.rpc('blog_import_news_batch', {
-        p_raw_content: input.value.trim(),
-        p_items: payload,
-        p_rejected_count: rejectedCount
+      const response = await fetch('/api/admin/news-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+        body: JSON.stringify({ raw_content: input.value.trim(), items: payload, rejected_count: rejectedCount })
       });
-      if (error) throw error;
-
-      const result = data || {};
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      const result = data;
       importStatus.textContent =
         '匯入完成。成功新增 ' + (result.inserted_count ?? 0) + ' 則；重複略過 ' +
         (result.duplicate_count ?? 0) + ' 則；未匯入 ' + (result.rejected_count ?? 0) +
