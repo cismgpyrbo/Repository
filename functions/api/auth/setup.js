@@ -76,7 +76,9 @@ export async function onRequestPost({ request, env }) {
     const session = await createSession(env, admin.user_id);
     return jsonResponse({ authenticated: true }, 201, { "Set-Cookie": setSessionCookie(session) });
   } catch (error) {
-    console.error("[admin-setup] failed", { phase, error: String(error?.message || error).slice(0, 300) });
-    return jsonResponse({ error: "setup_failed", phase }, 503);
+    const failedPhase = error?.phase || phase;
+    const errorType = error?.causeName || error?.name || "UnknownError";
+    console.error("[admin-setup] failed", { phase: failedPhase, errorType });
+    return jsonResponse({ error: "setup_failed", phase: failedPhase }, 503);
   }
 }
