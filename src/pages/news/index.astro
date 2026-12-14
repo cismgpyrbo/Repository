@@ -45,139 +45,39 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
   </main>
 </BaseLayout>
 
-<script is:inline type="module" define:vars={{ supabaseUrl, publishableKey, basePath: import.meta.env.BASE_URL }}>
-  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
+<script is:inline type="module" define:vars={{ basePath: import.meta.env.BASE_URL }}>
   import { marked } from 'https://esm.sh/marked@15.0.7';
   import DOMPurify from 'https://esm.sh/dompurify@3.2.6';
-
-  const supabase = createClient(supabaseUrl, publishableKey);
   const base = basePath.endsWith('/') ? basePath : basePath + '/';
   const $ = (id) => document.getElementById(id);
-  const listView = $('news-list-view');
-  const detailView = $('news-detail-view');
-  const list = $('news-list');
-  const errorBox = $('news-error');
-
-  const showError = (message) => {
-    errorBox.hidden = false;
-    errorBox.textContent = message;
-  };
-  // Supabase timestamptz is stored as an absolute UTC instant. Always render it
-  // explicitly in Taiwan time so devices configured to another timezone agree.
+  const listView = $('news-list-view'), detailView = $('news-detail-view'), list = $('news-list'), errorBox = $('news-error');
   const formatTaipeiDateTime = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
-    return new Intl.DateTimeFormat('zh-TW', {
-      timeZone: 'Asia/Taipei',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).format(date);
+    if (!value) return '—'; const date = new Date(value); if (Number.isNaN(date.getTime())) return '—';
+    return new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(date);
   };
-
-  const makeMeta = (parts) => {
-    const el = document.createElement('div');
-    el.className = 'meta';
-    parts.filter(Boolean).forEach((part) => {
-      const span = document.createElement('span');
-      span.textContent = part;
-      el.append(span);
-    });
-    return el;
-  };
-
-  async function loadList() {
-    const { data, error } = await supabase
-      .from('blog_news_articles')
-      .select('title,slug,news_date,category,source_name,summary,content_type,published_at')
-      .eq('status', 'published')
-      .order('news_date', { ascending: false })
-      .order('published_at', { ascending: false });
-
-    if (error) throw error;
-    $('news-count').textContent = '共 ' + (data?.length ?? 0) + ' 篇已發布';
-    list.replaceChildren();
-
-    if (!data?.length) {
-      const empty = document.createElement('p');
-      empty.className = 'muted';
-      empty.textContent = '目前尚無已發布新聞。每日新聞摘要發布後，會自動顯示在這裡。';
-      list.append(empty);
-      return;
-    }
-
-    data.forEach((item) => {
-      const card = document.createElement('article');
-      card.className = 'post-card';
-      card.style.cssText = 'background:var(--paper);padding:22px;border:1px solid var(--line)';
-      const category = document.createElement('div');
-      category.className = 'eyebrow';
-      category.textContent = item.category || '每日新聞';
-      const title = document.createElement('h3');
-      const link = document.createElement('a');
-      link.href = base + 'news/?slug=' + encodeURIComponent(item.slug);
-      link.textContent = item.title;
-      title.append(link);
-      const summary = document.createElement('p');
-      summary.className = 'excerpt';
-      summary.textContent = item.summary || '';
-      const read = document.createElement('a');
-      read.className = 'text-link';
-      read.href = link.href;
-      read.textContent = '閱讀完整整理 →';
-      card.append(category, title, makeMeta([item.news_date, item.source_name]), summary, read);
-      list.append(card);
+  const makeMeta = (parts) => { const el=document.createElement('div');el.className='meta';parts.filter(Boolean).forEach(part=>{const span=document.createElement('span');span.textContent=part;el.append(span);});return el; };
+  async function loadList(){
+    const response=await fetch('/api/public/news',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('HTTP '+response.status);
+    const data=await response.json(),items=data.articles||[];$('news-count').textContent='共 '+items.length+' 篇已發布';list.replaceChildren();
+    if(!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='目前尚無已發布新聞。每日新聞摘要發布後，會自動顯示在這裡。';list.append(empty);return;}
+    items.forEach(item=>{const card=document.createElement('article');card.className='post-card';card.style.cssText='background:var(--paper);padding:22px;border:1px solid var(--line)';
+      const category=document.createElement('div');category.className='eyebrow';category.textContent=item.category||'每日新聞';
+      const title=document.createElement('h3'),link=document.createElement('a');link.href=base+'news/?slug='+encodeURIComponent(item.slug);link.textContent=item.title;title.append(link);
+      const summary=document.createElement('p');summary.className='excerpt';summary.textContent=item.summary||'';
+      const read=document.createElement('a');read.className='text-link';read.href=link.href;read.textContent='閱讀完整整理 →';
+      card.append(category,title,makeMeta([item.news_date,item.source_name]),summary,read);list.append(card);
     });
   }
-
-  async function loadDetail(slug) {
-    const { data, error } = await supabase
-      .from('blog_news_articles')
-      .select('title,slug,news_date,category,source_name,source_url,summary,content,published_at')
-      .eq('slug', slug)
-      .eq('status', 'published')
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!data) throw new Error('找不到這篇新聞，或文章尚未發布。');
-
-    listView.hidden = true;
-    detailView.hidden = false;
-    $('detail-category').textContent = (data.category || '每日新聞') + ' · 每日新聞整理';
-    $('detail-title').textContent = data.title;
-    $('detail-meta').replaceWith(makeMeta([
-      '新聞日期：' + data.news_date,
-      '整理發布（台灣時間）：' + formatTaipeiDateTime(data.published_at)
-    ]));
-    const meta = detailView.querySelector('.meta');
-    if (meta) meta.id = 'detail-meta';
-    $('detail-summary').textContent = data.summary || '';
-    $('detail-content').innerHTML = DOMPurify.sanitize(await marked.parse(data.content || ''));
-    $('detail-source').textContent = '新聞來源：' + (data.source_name || '多來源整理');
-    const sourceLink = $('detail-source-link');
-    if (data.source_url && data.source_url.startsWith('https://')) {
-      sourceLink.href = data.source_url;
-      sourceLink.hidden = false;
-    } else {
-      sourceLink.hidden = true;
-    }
+  async function loadDetail(slug){
+    const response=await fetch('/api/public/news?slug='+encodeURIComponent(slug),{headers:{Accept:'application/json'}});
+    if(response.status===404)throw new Error('找不到這篇新聞，或文章尚未發布。');if(!response.ok)throw new Error('HTTP '+response.status);
+    const {article:data}=await response.json();if(!data)throw new Error('找不到這篇新聞，或文章尚未發布。');
+    listView.hidden=true;detailView.hidden=false;$('detail-category').textContent=(data.category||'每日新聞')+' · 每日新聞整理';$('detail-title').textContent=data.title;
+    $('detail-meta').replaceWith(makeMeta(['新聞日期：'+data.news_date,'整理發布（台灣時間）：'+formatTaipeiDateTime(data.published_at)]));
+    const meta=detailView.querySelector('.meta');if(meta)meta.id='detail-meta';$('detail-summary').textContent=data.summary||'';
+    $('detail-content').innerHTML=DOMPurify.sanitize(await marked.parse(data.content||''));$('detail-source').textContent='新聞來源：'+(data.source_name||'多來源整理');
+    const sourceLink=$('detail-source-link');if(data.source_url&&data.source_url.startsWith('https://')){sourceLink.href=data.source_url;sourceLink.hidden=false;}else sourceLink.hidden=true;
   }
-
-  try {
-    const slug = new URLSearchParams(location.search).get('slug');
-    if (slug) await loadDetail(slug);
-    else await loadList();
-  } catch (error) {
-    showError('新聞載入失敗：' + (error?.message || '未知錯誤') + '。請稍後重新整理。');
-    if (list && !list.children.length) {
-      const fallback = document.createElement('p');
-      fallback.className = 'muted';
-      fallback.textContent = '暫時無法取得新聞資料。';
-      list.append(fallback);
-    }
-  }
+  try{const slug=new URLSearchParams(location.search).get('slug');if(slug)await loadDetail(slug);else await loadList();}
+  catch(error){errorBox.hidden=false;errorBox.textContent='新聞載入失敗：'+(error?.message||'未知錯誤')+'。請稍後重新整理。';if(list&&!list.children.length){const fallback=document.createElement('p');fallback.className='muted';fallback.textContent='暫時無法取得新聞資料。';list.append(fallback);}}
 </script>
