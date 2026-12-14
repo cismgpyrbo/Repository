@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "shiguangzhi",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-14",
+  "d1_databases": [
+    {
+      "binding": "BLOG_DB",
+      "database_name": "shiguangzhi-preview",
+      "database_id": "56c8739c-267a-4b7b-89c6-10034b95cbdc"
+    }
+  ],
+  "env": {
+    "production": {
+      "d1_databases": [
+        {
+          "binding": "BLOG_DB",
+          "database_name": "shiguangzhi-db",
+          "database_id": "f1a5ef47-6844-4e87-893f-2f7c9c1cb1a3"
+        }
+      ]
+    }
+  }
+}
