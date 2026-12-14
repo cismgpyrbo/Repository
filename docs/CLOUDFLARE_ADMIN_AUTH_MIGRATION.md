@@ -15,7 +15,7 @@
 - 不把 Supabase 密碼或 Supabase Auth token 搬入 D1。
 
 ## 密碼與 Session 安全
-- 密碼以 Web Crypto PBKDF2-HMAC-SHA-256 加隨機 salt 衍生，預設 310,000 iterations；絕不儲存明文。
+- 密碼以 Web Crypto PBKDF2-HMAC-SHA-256 加隨機 salt 衍生，預設 100,000 iterations（Cloudflare Workers runtime 上限，超過會丟 NotSupportedError）；絕不儲存明文。
 - Session 使用高熵隨機 token；D1 僅存 token 的 SHA-256 雜湊。
 - Cookie 必須使用 HttpOnly、Secure、SameSite=Lax、Path=/，並設定明確到期時間。
 - 所有管理 API 在伺服器端驗證 Session，並再次核對 `blog_admins`。
