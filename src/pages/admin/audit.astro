@@ -33,7 +33,17 @@ import AdminNav from '../../components/AdminNav.astro';
     function render(){const filteredRows=filtered(),start=page*size,items=filteredRows.slice(start,start+size),body=$('#audit-rows');body.replaceChildren();$('#audit-shown').textContent=String(filteredRows.length);if(!items.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='目前沒有符合條件的操作紀錄。';tr.append(td);body.append(tr);}
       items.forEach(r=>{const tr=document.createElement('tr');[date(r.created_at),r.actor_label||'未知操作者',entity[r.entity_type]||r.entity_type,action[r.action]||r.action,r.summary].forEach(v=>{const td=document.createElement('td');td.textContent=v??'';tr.append(td);});const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='text-link';btn.textContent='查看';btn.addEventListener('click',()=>showDetail(r));td.append(btn);tr.append(td);body.append(tr);});
       $('#audit-page').textContent='第 '+(page+1)+' 頁／共 '+Math.max(1,Math.ceil(filteredRows.length/size))+' 頁';$('#audit-prev').disabled=page===0;$('#audit-next').disabled=start+size>=filteredRows.length;}
-    async function load(){ $('#audit-status').textContent='正在載入操作紀錄…';const {data:{session},error:se}=await db.auth.getSession();if(se||!session)throw new Error('登入狀態已失效，請重新登入。');const {data:admin,error:ae}=await db.from('blog_admins').select('user_id').eq('user_id',session.user.id).maybeSingle();if(ae||!admin)throw new Error('目前帳號沒有拾光誌管理者權限。');const {data,count,error}=await db.from('blog_audit_logs').select('id,actor_id,actor_label,action,entity_type,entity_id,summary,before_data,after_data,request_id,created_at',{count:'exact'}).order('created_at',{ascending:false}).range(0,999);if(error)throw error;rows=data||[];total=count||0;page=0;$('#audit-total').textContent=String(total);$('#audit-latest').textContent=rows.length?date(rows[0].created_at):'—';$('#audit-status').textContent='已載入最近 '+rows.length+' 筆紀錄；目前最多顯示最新 1,000 筆。';render();}
+    async function load(){
+      $('#audit-status').textContent='正在載入操作紀錄…';
+      const {data:{session},error:se}=await db.auth.getSession();
+      if(se||!session)throw new Error('登入狀態已失效，請重新登入。');
+      const response=await fetch('/api/admin/audit',{headers:{Authorization:'Bearer '+session.access_token,Accept:'application/json'}});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.error||('HTTP '+response.status));
+      rows=payload.logs||[];total=payload.total||0;page=0;
+      $('#audit-total').textContent=String(total);$('#audit-latest').textContent=rows.length?date(rows[0].created_at):'—';
+      $('#audit-status').textContent='已從 Cloudflare D1 載入最近 '+rows.length+' 筆紀錄；目前最多顯示最新 1,000 筆。';render();
+    }
     ['#audit-search','#audit-entity','#audit-action'].forEach(s=>$(s).addEventListener(s==='#audit-search'?'input':'change',()=>{page=0;render();}));
     $('#audit-prev').addEventListener('click',()=>{page=Math.max(0,page-1);render();});$('#audit-next').addEventListener('click',()=>{page++;render();});$('#refresh-audit').addEventListener('click',()=>load().catch(e=>$('#audit-status').textContent='載入失敗：'+e.message));$('#close-detail').addEventListener('click',()=>$('#audit-detail').close());
     try{await load();}catch(e){$('#audit-status').textContent='無法載入操作紀錄：'+(e.message||'未知錯誤');}
