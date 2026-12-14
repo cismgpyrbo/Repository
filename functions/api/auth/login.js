@@ -1,5 +1,6 @@
-import { createSession, hashToken, jsonResponse, setSessionCookie, verifyPassword } from "../../_lib/auth.js";
+import { createSession, hashToken, jsonResponse, setSessionCookie, verifyPassword, csrfFailure } from "../../_lib/auth.js";
 export async function onRequestPost({request,env}) {
+ const csrf=csrfFailure(request);if(csrf)return csrf;
  try {
   const body=await request.json(),email=String(body.email||"").trim().toLowerCase(),password=typeof body.password==="string"?body.password:"";
   if(!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!password||password.length>1024)return jsonResponse({error:"invalid_credentials"},400);
