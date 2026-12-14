@@ -41,15 +41,13 @@ import AdminNav from '../../components/AdminNav.astro';
     </section>
   </main>
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
-    const supabase=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const $=s=>document.querySelector(s);
     const labels={blog_admins:'管理者',blog_categories:'文章分類',blog_tags:'文章標籤',blog_news_import_batches:'新聞匯入批次',blog_media:'媒體庫',blog_posts:'文章',blog_post_tags:'文章標籤關聯',blog_news_articles:'新聞文章',blog_site_settings:'網站設定',blog_audit_logs:'操作紀錄'};
     $('#run-check').addEventListener('click',async()=>{
       const button=$('#run-check');button.disabled=true;button.textContent='比對中…';$('#check-status').textContent='正在分別讀取 Supabase 與 Cloudflare D1，請稍候…';$('#check-summary').hidden=true;$('#check-details').hidden=true;
       try{
-        const {data:{session},error}=await supabase.auth.getSession();if(error||!session)throw new Error('登入狀態已失效，請重新登入。');
-        const response=await fetch('/api/admin/migration-check',{headers:{Authorization:'Bearer '+session.access_token,Accept:'application/json'}});
+        const session=await fetch('/api/auth/session',{cache:'no-store'});if(!session.ok)throw new Error('登入狀態已失效，請重新登入。');
+        const response=await fetch('/api/admin/migration-check',{headers:{Accept:'application/json'}});
         const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||data.error||('HTTP '+response.status));
         const rows=$('#check-rows');rows.replaceChildren();
         data.comparisons.forEach(item=>{
