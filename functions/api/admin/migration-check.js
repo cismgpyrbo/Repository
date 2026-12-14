@@ -50,11 +50,12 @@ export async function onRequestGet({ request, env }) {
     const comparisons = await Promise.all(TABLES.map(async table => {
       const url = new URL("/rest/v1/" + table, env.SUPABASE_URL);
       url.searchParams.set("select", "*");
+      if (!env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("supabase_service_role_secret_missing");
       const [sourceResponse, targetResult] = await Promise.all([
         fetch(url, {
           headers: {
-            apikey: env.SUPABASE_PUBLISHABLE_KEY,
-            Authorization: request.headers.get("Authorization"),
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
             Accept: "application/json",
             Prefer: "count=exact"
           }
