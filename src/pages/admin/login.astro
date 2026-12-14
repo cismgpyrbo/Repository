@@ -5,7 +5,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   <main class="container admin-shell" style="max-width:560px">
     <div class="eyebrow">ADMINISTRATOR ACCESS</div>
     <h1 class="serif">管理者登入</h1>
-    <p class="muted">此頁僅供已建立管理者帳號且已加入拾光誌管理者名單的人員使用。</p>
+    <p class="muted">使用拾光誌管理者 Email 與密碼登入。網站不開放訪客自行註冊。</p>
     <form id="admin-login-form" class="admin-panel" style="display:grid;gap:16px">
       <label for="email">電子郵件</label>
       <input id="email" name="email" type="email" autocomplete="username" required style="padding:13px;border:1px solid var(--line);background:#fffefa" />
@@ -14,63 +14,54 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       <button class="button" id="login-submit" type="submit">登入管理後台</button>
       <p id="login-message" class="muted" role="status" aria-live="polite"></p>
     </form>
-    <p class="muted" style="font-size:13px">網站不開放訪客自行註冊。若帳號無法登入，請先確認 Supabase Auth 使用者已確認 Email，且已加入 blog_admins 管理者名單。</p>
+    <details class="admin-panel" style="margin-top:16px">
+      <summary style="cursor:pointer;font-weight:600">首次使用：設定管理者密碼</summary>
+      <p class="muted">僅限已存在於管理者名單的 Email。需先由網站維護者在 Cloudflare 設定一次性 ADMIN_SETUP_TOKEN。</p>
+      <form id="admin-setup-form" style="display:grid;gap:12px;margin-top:12px">
+        <label for="setup-email">管理者電子郵件</label>
+        <input id="setup-email" type="email" autocomplete="username" required />
+        <label for="setup-token">一次性設定碼</label>
+        <input id="setup-token" type="password" autocomplete="off" required />
+        <label for="setup-password">設定新密碼（至少 12 個字元）</label>
+        <input id="setup-password" type="password" autocomplete="new-password" minlength="12" required />
+        <label for="setup-password-confirm">再次輸入新密碼</label>
+        <input id="setup-password-confirm" type="password" autocomplete="new-password" minlength="12" required />
+        <button class="button" id="setup-submit" type="submit">設定密碼並登入</button>
+        <p id="setup-message" class="muted" role="status" aria-live="polite"></p>
+      </form>
+    </details>
     <a class="text-link" href="/">← 返回拾光誌首頁</a>
   </main>
-  <script is:inline type="module" define:vars={{ basePath: import.meta.env.BASE_URL }}>
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-    const supabase = createClient('https://aaynitbvfhxttrmlmvlf.supabase.co', 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a', {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
-    const root = (basePath.endsWith('/') ? basePath.slice(0, -1) : basePath);
-    const form = document.querySelector('#admin-login-form');
-    const message = document.querySelector('#login-message');
-    const submit = document.querySelector('#login-submit');
+  <script is:inline type="module">
+    const $ = (s) => document.querySelector(s);
     const params = new URLSearchParams(location.search);
     const requested = params.get('next');
-    const nextPath = requested && requested.startsWith(root + '/admin') && !requested.includes('://')
-      ? requested : root + '/admin/';
-    const showMessage = (text, error = false) => {
-      if (message) {
-        message.textContent = text;
-        message.style.color = error ? '#a33b32' : '';
-      }
-    };
-
-    // Existing sessions are still checked against the database allowlist.
-    const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData.session) {
-      const { data: admin, error } = await supabase
-        .from('blog_admins').select('user_id')
-        .eq('user_id', sessionData.session.user.id).maybeSingle();
-      if (admin && !error) location.replace(nextPath);
+    const nextPath = requested && requested.startsWith('/admin') && !requested.includes('://') ? requested : '/admin/';
+    async function post(path, body) {
+      const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(({invalid_credentials:'Email 或密碼錯誤。',too_many_attempts:'登入嘗試次數過多，請稍後再試。',setup_not_authorized:'設定碼或管理者 Email 不正確。',setup_already_completed:'首次密碼設定已完成，請直接登入。',setup_not_configured:'網站尚未完成首次設定，請聯絡維護者。',invalid_setup_data:'請確認 Email 格式及密碼長度至少 12 個字元。'})[data.error] || data.error || '操作失敗，請稍後再試。');
+      return data;
     }
-
-    form?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (submit) submit.disabled = true;
-      showMessage('正在驗證帳號…');
-      const email = document.querySelector('#email')?.value?.trim() ?? '';
-      const password = document.querySelector('#password')?.value ?? '';
+    try {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (response.ok) location.replace(nextPath);
+    } catch {}
+    $('#admin-login-form')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); const button=$('#login-submit'); button.disabled=true; $('#login-message').textContent='正在驗證帳號…';
+      try { await post('/api/auth/login',{email:$('#email').value.trim(),password:$('#password').value}); $('#login-message').textContent='登入成功，正在進入管理後台…'; location.replace(nextPath); }
+      catch(error){$('#login-message').textContent=error.message;$('#login-message').style.color='#a33b32';}
+      finally{button.disabled=false;}
+    });
+    $('#admin-setup-form')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); const button=$('#setup-submit'); button.disabled=true; $('#setup-message').textContent='正在建立管理者憑證…';
       try {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        if (!data.user) throw new Error('登入未完成，請重新操作。');
-        const { data: admin, error: adminError } = await supabase
-          .from('blog_admins').select('user_id')
-          .eq('user_id', data.user.id).maybeSingle();
-        if (adminError) throw adminError;
-        if (!admin) {
-          await supabase.auth.signOut();
-          throw new Error('此帳號尚未取得拾光誌管理者權限。');
-        }
-        showMessage('登入成功，正在進入管理後台…');
-        location.replace(nextPath);
-      } catch (error) {
-        showMessage(error instanceof Error ? error.message : '登入失敗，請稍後再試。', true);
-      } finally {
-        if (submit) submit.disabled = false;
-      }
+        const password=$('#setup-password').value;
+        if(password!==$('#setup-password-confirm').value) throw new Error('兩次輸入的密碼不一致。');
+        await post('/api/auth/setup',{email:$('#setup-email').value.trim(),setup_token:$('#setup-token').value,password});
+        $('#setup-message').textContent='密碼設定完成，正在進入管理後台…'; location.replace(nextPath);
+      } catch(error){$('#setup-message').textContent=error.message;$('#setup-message').style.color='#a33b32';}
+      finally{button.disabled=false;}
     });
   </script>
 </BaseLayout>
