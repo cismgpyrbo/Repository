@@ -79,6 +79,6 @@ export async function onRequestPost({ request, env }) {
     const failedPhase = error?.phase || phase;
     const errorType = error?.causeName || error?.name || "UnknownError";
     console.error("[admin-setup] failed", { phase: failedPhase, errorType });
-    return jsonResponse({ error: "setup_failed", phase: failedPhase }, 503);
+    return jsonResponse({ error: "setup_failed", phase: failedPhase, reason: ["OperationError", "NotSupportedError", "InvalidAccessError", "TypeError", "QuotaExceededError"].includes(errorType) ? errorType : "CryptoError" }, 503);
   }
 }
