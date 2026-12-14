@@ -11,7 +11,7 @@
 ## 帳號與權限
 - `blog_admins` 仍是唯一管理者白名單。
 - `blog_admin_credentials.user_id` 對應既有 `blog_admins.user_id`，保留現有管理者識別碼及操作紀錄關聯。
-- 不開放公開註冊。首次建立密碼必須由一次性 bootstrap 流程完成，且只能為已存在於 `blog_admins` 的 Email 建立。
+- 不開放公開註冊。首次建立密碼不需要維護者設定一次性 Secret；僅允許 `blog_admins` 白名單內的 Email 建立，而且 D1 僅允許建立第一筆憑證。API 以來源 IP 節流，建立成功後即永久關閉首次設定入口。
 - 不把 Supabase 密碼或 Supabase Auth token 搬入 D1。
 
 ## 密碼與 Session 安全
@@ -23,19 +23,17 @@
 - 登出撤銷 D1 Session；需支援管理者撤銷全部 Session。
 - 密碼變更需驗證目前密碼，並撤銷其他有效 Session。
 
-## Cloudflare Preview 必要 Secrets
-在 Preview 環境設定下列 Secret；不可放入 GitHub、wrangler.jsonc 或前端程式碼：
+## Cloudflare Preview 必要 Secret
 - `SUPABASE_SERVICE_ROLE_KEY`：Supabase 專案的 service_role secret，用於 Cloudflare Pages Functions 伺服器端代理 Storage 操作及唯讀資料比對。絕不可回傳給瀏覽器。
-- `ADMIN_SETUP_TOKEN`：自行產生至少 32 bytes 的隨機一次性設定碼，僅用於第一次設定 D1 管理者密碼。首次設定成功後，立即刪除此 Secret。
 
-設定位置：Cloudflare Dashboard → Workers & Pages → `shiguangzhi` → Settings → Variables and Secrets。請只先設定 Preview 環境，正式環境暫不設定、不切換。
+首次管理者密碼設定直接使用既有白名單 Email + 新密碼，不再需要 `ADMIN_SETUP_TOKEN`。首次設定入口只在 D1 尚無任何管理者憑證時開放，並受來源 IP 速率限制；建立第一筆憑證後即自動關閉。
 
 ## 切換順序
 1. 套用本遷移，建立 credentials、sessions、attempts 資料表。
 2. 新增登入、登出、Session 查詢、密碼設定／變更 API。
 3. 更新 `functions/_lib/auth.js`，讓所有管理 API 使用 D1 Session；此步驟必須與前端 Bearer Token 遷移同一版本發布。
 4. 更新 `src/pages/admin/login.astro`、`src/layouts/BaseLayout.astro` 及所有管理頁，統一使用 HttpOnly Cookie，不再讀取 Supabase Auth。媒體檔案操作及雙軌唯讀比對改由 Cloudflare Pages Functions 使用 `SUPABASE_SERVICE_ROLE_KEY` 伺服器端執行。
-5. 先在 Preview 設定 `SUPABASE_SERVICE_ROLE_KEY` 與一次性 `ADMIN_SETUP_TOKEN`，再以既有管理者 Email 設定新密碼；密碼及設定碼不可透過程式碼、GitHub commit 或聊天內容傳送。設定完成後立即刪除 `ADMIN_SETUP_TOKEN`。
+5. 先在 Preview 設定 `SUPABASE_SERVICE_ROLE_KEY`，再於登入頁以既有管理者 Email + 新密碼完成首次設定。
 6. 在正式網域測試登入、錯誤密碼、非管理者、Session 過期、登出、API 未授權、密碼變更及管理操作紀錄。
 7. 驗收成功後才移除 Pages 的 Supabase Auth URL／publishable key 設定。Supabase Storage 暫時繼續使用。
 
