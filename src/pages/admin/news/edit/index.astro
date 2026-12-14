@@ -39,138 +39,36 @@ const publishableKey = 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a';
 </BaseLayout>
 <script is:inline type="module" define:vars={{ supabaseUrl, publishableKey, basePath: import.meta.env.BASE_URL }}>
   import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-  const supabase = createClient(supabaseUrl, publishableKey);
-  const $ = (id) => document.getElementById(id);
-  const params = new URLSearchParams(location.search);
-  const recordId = params.get('id');
-  const isNew = params.get('new') === '1' || !recordId;
-  const statusNode = $('editor-status');
-  let existing = null;
-  const today = new Date();
-  $('news-date').value = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0,10);
-
-  async function verifyAdmin() {
-    const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (userError || !userData?.user) throw new Error('登入狀態已失效，請重新登入。');
-    const { data: admin, error } = await supabase.from('blog_admins').select('user_id').eq('user_id', userData.user.id).maybeSingle();
-    if (error) throw error;
-    if (!admin) throw new Error('目前帳號不在網站管理者名單內。');
+  const supabase=createClient(supabaseUrl,publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),recordId=params.get('id'),isNew=params.get('new')==='1'||!recordId,statusNode=$('editor-status');
+  let existing=null,accessToken='';
+  const today=new Date();$('news-date').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
+  function fill(item){$('title').value=item.title||'';$('news-date').value=item.news_date||$('news-date').value;$('category').value=item.category||'';$('content-type').value=item.content_type||'article';$('slug').value=item.slug||'';$('source-name').value=item.source_name||'';$('source-url').value=item.source_url||'';$('summary').value=item.summary||'';$('content').value=item.content||'';let keywords=item.keywords||[];if(typeof keywords==='string'){try{keywords=JSON.parse(keywords);}catch{keywords=[];}}$('keywords').value=Array.isArray(keywords)?keywords.join(', '):'';$('featured').checked=!!item.is_featured;}
+  function slugify(value){return value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
+  $('title').addEventListener('input',()=>{if(isNew&&!$('slug').dataset.touched)$('slug').value=slugify($('title').value);});
+  $('slug').addEventListener('input',()=>$('slug').dataset.touched='1');
+  async function save(nextStatus){
+    const title=$('title').value.trim(),slug=slugify($('slug').value),sourceUrl=$('source-url').value.trim();
+    if(!title||!slug||!$('news-date').value||!$('category').value.trim()||!$('source-name').value.trim()||!sourceUrl||!$('summary').value.trim()||!$('content').value.trim()){statusNode.textContent='請完整填寫標題、日期、分類、來源、來源網址、摘要及詳細內容。';return;}
+    let parsed;try{parsed=new URL(sourceUrl);}catch{statusNode.textContent='來源網址格式不正確。';return;}if(parsed.protocol!=='https:'){statusNode.textContent='來源網址必須使用 HTTPS。';return;}
+    const payload={title,slug,news_date:$('news-date').value,category:$('category').value.trim(),content_type:$('content-type').value,source_name:$('source-name').value.trim(),source_url:sourceUrl,summary:$('summary').value.trim(),content:$('content').value.trim(),keywords:$('keywords').value.split(/[,，、]/).map(x=>x.trim()).filter(Boolean),is_featured:$('featured').checked,status:nextStatus,published_at:nextStatus==='published'?(existing?.published_at||new Date().toISOString()):null};
+    $('save-button').disabled=true;$('save-publish').disabled=true;statusNode.textContent='正在儲存至 Cloudflare D1…';
+    try{
+      const result=existing?await api('/api/admin/news/'+encodeURIComponent(existing.id),{method:'PUT',body:JSON.stringify(payload)}):await api('/api/admin/news',{method:'POST',body:JSON.stringify(payload)});
+      if(!existing){existing={id:result.id,status:result.status,published_at:result.published_at};history.replaceState({},'',location.pathname+'?id='+encodeURIComponent(result.id));$('editor-heading').textContent='編輯新聞';}
+      else{existing.status=result.status;existing.published_at=result.published_at;}
+      statusNode.textContent=nextStatus==='published'?'已成功儲存並發布。':'已成功儲存為草稿。';
+      const base=basePath.endsWith('/')?basePath:basePath+'/';const link=document.createElement('a');link.className='text-link';link.href=base+'admin/news/';link.textContent='返回新聞管理 →';statusNode.append(document.createElement('br'),link);
+      $('withdraw-publish').hidden=nextStatus!=='published';$('save-button').textContent=nextStatus==='published'?'儲存修改並維持發布':'儲存草稿';
+    }catch(error){statusNode.textContent='儲存失敗：'+(error?.message||'未知錯誤');}
+    finally{$('save-button').disabled=false;$('save-publish').disabled=false;}
   }
-
-  function fill(item) {
-    $('title').value = item.title || '';
-    $('news-date').value = item.news_date || $('news-date').value;
-    $('category').value = item.category || '';
-    $('content-type').value = item.content_type || 'article';
-    $('slug').value = item.slug || '';
-    $('source-name').value = item.source_name || '';
-    $('source-url').value = item.source_url || '';
-    $('summary').value = item.summary || '';
-    $('content').value = item.content || '';
-    $('keywords').value = (item.keywords || []).join(', ');
-    $('featured').checked = !!item.is_featured;
-  }
-
-  function slugify(value) {
-    return value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  }
-  $('title').addEventListener('input', () => {
-    if (isNew && !$('slug').dataset.touched) $('slug').value = slugify($('title').value);
-  });
-  $('slug').addEventListener('input', () => $('slug').dataset.touched = '1');
-
-  async function save(nextStatus) {
-    const title = $('title').value.trim();
-    const slug = slugify($('slug').value);
-    const sourceUrl = $('source-url').value.trim();
-    if (!title || !slug || !$('news-date').value || !$('category').value.trim() || !$('source-name').value.trim() || !sourceUrl || !$('summary').value.trim() || !$('content').value.trim()) {
-      statusNode.textContent = '請完整填寫標題、日期、分類、來源、來源網址、摘要及詳細內容。';
-      return;
-    }
-    let parsed;
-    try { parsed = new URL(sourceUrl); } catch { statusNode.textContent = '來源網址格式不正確。'; return; }
-    if (parsed.protocol !== 'https:') { statusNode.textContent = '來源網址必須使用 HTTPS。'; return; }
-    const payload = {
-      title, slug, news_date: $('news-date').value, category: $('category').value.trim(),
-      content_type: $('content-type').value, source_name: $('source-name').value.trim(),
-      source_url: sourceUrl, summary: $('summary').value.trim(), content: $('content').value.trim(),
-      keywords: $('keywords').value.split(/[,，、]/).map(x => x.trim()).filter(Boolean),
-      is_featured: $('featured').checked,
-      status: nextStatus,
-      published_at: nextStatus === 'published' ? (existing?.published_at || new Date().toISOString()) : null
-    };
-    $('save-button').disabled = true;
-    $('save-publish').disabled = true;
-    statusNode.textContent = '正在儲存…';
-    try {
-      let query;
-      if (existing) query = supabase.from('blog_news_articles').update(payload).eq('id', existing.id).select('id').maybeSingle();
-      else query = supabase.from('blog_news_articles').insert(payload).select('id').single();
-      const { data, error } = await query;
-      if (error) throw error;
-      if (!data) throw new Error('資料未更新，請確認管理者權限。');
-      statusNode.textContent = nextStatus === 'published' ? '已成功儲存並發布。' : '已成功儲存為草稿。';
-      const base = basePath.endsWith('/') ? basePath : basePath + '/';
-      const link = document.createElement('a');
-      link.className = 'text-link';
-      link.href = base + 'admin/news/';
-      link.textContent = '返回新聞管理 →';
-      statusNode.append(document.createElement('br'), link);
-      if (!existing) {
-        existing = { id: data.id, published_at: payload.published_at, status: nextStatus };
-        history.replaceState({}, '', location.pathname + '?id=' + encodeURIComponent(data.id));
-        $('editor-heading').textContent = '編輯新聞';
-      } else { existing.status = nextStatus; if (payload.status === 'published') existing.published_at = payload.published_at; }
-    } catch (error) {
-      statusNode.textContent = '儲存失敗：' + (error?.message || '未知錯誤');
-    } finally {
-      $('save-button').disabled = false;
-      $('save-publish').disabled = false;
-    }
-  }
-
-  $('news-form').addEventListener('submit', (event) => { event.preventDefault(); save(existing?.status || 'draft'); });
-  $('save-publish').addEventListener('click', () => {
-    if (confirm('確定儲存並立即發布這則新聞？')) save('published');
-  });
-
-  $('withdraw-publish').addEventListener('click', async () => {
-    if (!existing?.id || existing.status !== 'published') return;
-    if (!confirm('確定撤回這份每日新聞？撤回後公開頁面將不再顯示，內容會保留為草稿供編修。')) return;
-    $('withdraw-publish').disabled = true;
-    statusNode.textContent = '正在撤回為草稿…';
-    try {
-      const { data, error } = await supabase.from('blog_news_articles')
-        .update({ status: 'draft', published_at: null })
-        .eq('id', existing.id).eq('status', 'published').select('id').maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error('資料未更新；可能已被其他操作修改，請重新整理後再試。');
-      existing.status = 'draft';
-      existing.published_at = null;
-      $('withdraw-publish').hidden = true;
-      $('save-button').textContent = '儲存草稿';
-      statusNode.textContent = '已撤回為草稿。現在可以修改內容，完成後再按「儲存並發布」。';
-    } catch (error) {
-      statusNode.textContent = '撤回失敗：' + (error?.message || '未知錯誤');
-      $('withdraw-publish').disabled = false;
-    }
-  });
-
-  try {
-    await verifyAdmin();
-    if (!isNew) {
-      const { data, error } = await supabase.from('blog_news_articles').select('*').eq('id', recordId).maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error('找不到這則新聞。');
-      existing = data;
-      fill(data);
-      $('editor-heading').textContent = data.content_type === 'daily_briefing' ? '編輯每日新聞' : '編輯新聞';
-      $('save-button').textContent = data.status === 'published' ? '儲存修改並維持發布' : '儲存草稿';
-      $('withdraw-publish').hidden = data.status !== 'published';
-    }
-  } catch (error) {
-    statusNode.textContent = '無法開啟編輯器：' + (error?.message || '未知錯誤');
-    $('save-button').disabled = true;
-    $('save-publish').disabled = true;
-  }
+  $('news-form').addEventListener('submit',event=>{event.preventDefault();save(existing?.status||'draft');});
+  $('save-publish').addEventListener('click',()=>{if(confirm('確定儲存並立即發布這則新聞？'))save('published');});
+  $('withdraw-publish').addEventListener('click',()=>{if(!existing?.id||existing.status!=='published')return;if(confirm('確定撤回這份每日新聞？撤回後公開頁面將不再顯示，內容會保留為草稿供編修。'))save('draft');});
+  try{
+    const {data,error}=await supabase.auth.getSession();if(error||!data.session)throw new Error('登入狀態已失效，請重新登入。');accessToken=data.session.access_token;
+    if(!isNew){const {article}=await api('/api/admin/news/'+encodeURIComponent(recordId));if(!article)throw new Error('找不到這則新聞。');existing=article;fill(article);$('editor-heading').textContent=article.content_type==='daily_briefing'?'編輯每日新聞':'編輯新聞';$('save-button').textContent=article.status==='published'?'儲存修改並維持發布':'儲存草稿';$('withdraw-publish').hidden=article.status!=='published';}
+  }catch(error){statusNode.textContent='無法開啟編輯器：'+(error?.message||'未知錯誤');$('save-button').disabled=true;$('save-publish').disabled=true;}
 </script>
