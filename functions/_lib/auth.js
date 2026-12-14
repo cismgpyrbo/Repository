@@ -11,7 +11,31 @@ export function safeEqual(a,b) { if(typeof a!=="string"||typeof b!=="string"||a.
 export function randomToken(size=32) { return b64url(crypto.getRandomValues(new Uint8Array(size))); }
 export async function hashToken(token) { return hex(await digest(token)); }
 async function derive(password,salt,iterations) { const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations},key,256)); }
-export async function createPasswordRecord(password) { const salt=crypto.getRandomValues(new Uint8Array(16));return {password_hash:b64url(await derive(password,salt,ITERATIONS)),password_salt:b64url(salt),password_iterations:ITERATIONS}; }
+export async function createPasswordRecord(password) {
+  let phase = "generate_salt";
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    phase = "import_password_key";
+    const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+    phase = "derive_password_bits";
+    const bits = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations: ITERATIONS },
+      key,
+      256
+    ));
+    phase = "encode_password_hash";
+    return {
+      password_hash: b64url(bits),
+      password_salt: b64url(salt),
+      password_iterations: ITERATIONS
+    };
+  } catch (error) {
+    const wrapped = new Error("password_hash_failed");
+    wrapped.phase = phase;
+    wrapped.causeName = error?.name || "UnknownError";
+    throw wrapped;
+  }
+}
 export async function verifyPassword(password,record) { try{return safeEqual(b64url(await derive(password,fromB64url(record.password_salt),Number(record.password_iterations))),record.password_hash);}catch{return false;} }
 function cookieToken(request) { const item=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="));if(!item)return "";try{return decodeURIComponent(item.slice(COOKIE.length+1));}catch{return "";} }
 export function setSessionCookie(token) { return COOKIE+"="+encodeURIComponent(token)+"; Path=/; Max-Age="+SESSION_SECONDS+"; HttpOnly; Secure; SameSite=Lax"; }
