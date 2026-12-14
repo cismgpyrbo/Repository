@@ -2,6 +2,8 @@ const COOKIE = "__Host-blog_admin_session";
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 const ITERATIONS = 310000;
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
+import { pbkdf2 } from "node:crypto";
+
 const encoder = new TextEncoder();
 function b64url(bytes) { let s=""; for (const b of bytes) s+=String.fromCharCode(b); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
 function fromB64url(value) { const s=value.replace(/-/g,"+").replace(/_/g,"/"); const b=atob(s+"=".repeat((4-s.length%4)%4)); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
@@ -10,19 +12,13 @@ function hex(bytes) { return [...bytes].map(x=>x.toString(16).padStart(2,"0")).j
 export function safeEqual(a,b) { if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0; }
 export function randomToken(size=32) { return b64url(crypto.getRandomValues(new Uint8Array(size))); }
 export async function hashToken(token) { return hex(await digest(token)); }
-async function derive(password,salt,iterations) { const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations},key,256)); }
+async function derive(password,salt,iterations) { return new Promise((resolve,reject) => pbkdf2(password,salt,iterations,32,"sha256",(error,key) => error ? reject(error) : resolve(new Uint8Array(key)))); }
 export async function createPasswordRecord(password) {
   let phase = "generate_salt";
   try {
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    phase = "import_password_key";
-    const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
     phase = "derive_password_bits";
-    const bits = new Uint8Array(await crypto.subtle.deriveBits(
-      { name: "PBKDF2", hash: "SHA-256", salt, iterations: ITERATIONS },
-      key,
-      256
-    ));
+    const bits = await derive(password, salt, ITERATIONS);
     phase = "encode_password_hash";
     return {
       password_hash: b64url(bits),
