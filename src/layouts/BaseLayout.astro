@@ -22,40 +22,21 @@ const { title = '拾光誌｜在日常裡拾起值得記錄的光', description 
     </header>
     <slot />
     <script is:inline type="module">
-      import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-      const supabase = createClient('https://aaynitbvfhxttrmlmvlf.supabase.co', 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a', {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-      });
-      const path = (location.pathname.endsWith('/') ? location.pathname.slice(0, -1) : location.pathname) || '/';
-      const loginPath = '/admin/login';
-      const isAdminPage = path === '/admin' || path.startsWith('/admin/');
-      const isLoginPage = path === loginPath;
-
-      if (isAdminPage && !isLoginPage) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
-          location.replace(loginPath + '/?next=' + encodeURIComponent(path + '/'));
-        } else {
-          const { data: admin, error } = await supabase
-            .from('blog_admins').select('user_id')
-            .eq('user_id', session.user.id).maybeSingle();
-          if (error || !admin) {
-            await supabase.auth.signOut();
-            location.replace(loginPath + '/?error=not_admin');
-          }
-        }
+      const path=(location.pathname.endsWith('/')?location.pathname.slice(0,-1):location.pathname)||'/';
+      const loginPath='/admin/login';
+      const isAdminPage=path==='/admin'||path.startsWith('/admin/');
+      const isLoginPage=path===loginPath;
+      if(isAdminPage&&!isLoginPage){
+        try{
+          const response=await fetch('/api/auth/session',{cache:'no-store'});
+          if(!response.ok)location.replace(loginPath+'/?next='+encodeURIComponent(path+'/'));
+        }catch{location.replace(loginPath+'/?next='+encodeURIComponent(path+'/'));}
       }
-
-      document.querySelectorAll('[data-admin-logout]').forEach((button) => {
-        button.addEventListener('click', async () => {
-          button.disabled = true;
-          const { error } = await supabase.auth.signOut();
-          if (error) {
-            button.disabled = false;
-            alert('登出失敗：' + error.message);
-            return;
-          }
-          location.replace(loginPath + '/');
+      document.querySelectorAll('[data-admin-logout]').forEach(button=>{
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          try{await fetch('/api/auth/logout',{method:'POST'});location.replace(loginPath+'/');}
+          catch{button.disabled=false;alert('登出失敗，請重新操作。');}
         });
       });
     </script>
