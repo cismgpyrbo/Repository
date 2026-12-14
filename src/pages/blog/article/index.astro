@@ -18,40 +18,22 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
     </article>
   </main>
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
     import { marked } from 'https://esm.sh/marked@15.0.7';
     import DOMPurify from 'https://esm.sh/dompurify@3.2.6';
-    const db=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a');
-    const $=s=>document.querySelector(s);
-    const slug=new URLSearchParams(location.search).get('slug');
+    const $=s=>document.querySelector(s),slug=new URLSearchParams(location.search).get('slug');
     const imgUrl=path=>'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+path.split('/').map(encodeURIComponent).join('/');
-    function paragraphText(value){
-      const body=$('#article-body');
-      body.innerHTML=DOMPurify.sanitize(marked.parse(String(value||'')));
-    }
     try{
       if(!slug)throw new Error('缺少文章網址代稱。');
-      const {data:post,error}=await db.from('blog_posts').select('id,title,slug,excerpt,content,category_id,cover_image_id,published_at,status').eq('slug',slug).eq('status','published').not('published_at','is',null).maybeSingle();
-      if(error)throw error;if(!post)throw new Error('找不到這篇文章，或文章尚未公開發布。');
-      const [cat,media,tags]=await Promise.all([
-        post.category_id?db.from('blog_categories').select('name').eq('id',post.category_id).maybeSingle():Promise.resolve({data:null,error:null}),
-        post.cover_image_id?db.from('blog_media').select('storage_path,alt_text').eq('id',post.cover_image_id).maybeSingle():Promise.resolve({data:null,error:null}),
-        db.from('blog_post_tags').select('tag_id').eq('post_id',post.id)
-      ]);
-      if(cat.error)throw cat.error;if(media.error)throw media.error;if(tags.error)throw tags.error;
-      $('#article-category').textContent=cat.data?.name||'未分類';
-      $('#article-title').textContent=post.title;
-      $('#article-date').textContent=post.published_at?new Date(post.published_at).toLocaleDateString('zh-TW'):'';
-      if(media.data){$('#article-cover').src=imgUrl(media.data.storage_path);$('#article-cover').alt=media.data.alt_text||post.title;}else{$('#article-cover').hidden=true;}
-      paragraphText(post.content);
-      if(tags.data?.length){
-        const ids=tags.data.map(x=>x.tag_id);
-        const {data:tagRows,error:tagError}=await db.from('blog_tags').select('id,name').in('id',ids);
-        if(tagError)throw tagError;
-        tagRows.forEach(t=>{const span=document.createElement('span');span.className='category-chip';span.textContent='# '+t.name;$('#article-tags').append(span);});
-      }
-      document.title=post.title+'｜拾光誌';
-      const desc=document.querySelector('meta[name="description"]');if(desc)desc.content=post.excerpt||post.title;
+      const response=await fetch('/api/public/posts?slug='+encodeURIComponent(slug),{headers:{Accept:'application/json'}});
+      if(response.status===404)throw new Error('找不到這篇文章，或文章尚未公開發布。');
+      if(!response.ok)throw new Error('文章資料讀取失敗（HTTP '+response.status+'）。');
+      const {post,category,media,tags}=await response.json();if(!post)throw new Error('找不到這篇文章，或文章尚未公開發布。');
+      $('#article-category').textContent=category?.name||'未分類';$('#article-title').textContent=post.title;
+      $('#article-date').textContent=post.published_at?new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(post.published_at)):'';
+      if(media?.storage_path){$('#article-cover').src=imgUrl(media.storage_path);$('#article-cover').alt=media.alt_text||post.title;}else $('#article-cover').hidden=true;
+      $('#article-body').innerHTML=DOMPurify.sanitize(await marked.parse(String(post.content||'')));
+      (tags||[]).forEach(t=>{const span=document.createElement('span');span.className='category-chip';span.textContent='# '+t.name;$('#article-tags').append(span);});
+      document.title=post.title+'｜拾光誌';const desc=document.querySelector('meta[name="description"]');if(desc)desc.content=post.excerpt||post.title;
       $('#article-status').hidden=true;$('#article-content').hidden=false;
     }catch(e){$('#article-status').textContent=e.message||'文章載入失敗。';console.error(e);}
   </script>
