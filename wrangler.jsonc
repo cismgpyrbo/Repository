@@ -4,6 +4,7 @@
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-14",
   "compatibility_flags": ["nodejs_compat"],
+  // Preview/test database: reuse this one for all testing. Do NOT create new test databases.
   "d1_databases": [
     {
       "binding": "BLOG_DB",
