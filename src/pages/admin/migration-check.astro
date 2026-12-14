@@ -36,7 +36,7 @@ import AdminNav from '../../components/AdminNav.astro';
         <li>這個比對只讀取資料，不會把任一邊的內容覆寫到另一邊。</li>
         <li>筆數、主鍵及欄位內容全部一致，才算資料比對通過。</li>
         <li>圖片檔案目前仍位於 Supabase Storage；本檢查比對的是媒體中繼資料與路徑。</li>
-        <li>管理者登入仍使用 Supabase Auth，D1 API 會再次驗證管理者名單。</li>
+        <li>管理者登入使用 Cloudflare D1 Session；Supabase 只作為遷移期間的唯讀比對來源。</li>
       </ul>
     </section>
   </main>
