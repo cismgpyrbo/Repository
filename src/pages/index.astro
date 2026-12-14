@@ -24,53 +24,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <section class="section"><div class="section-heading"><div><div class="eyebrow">EXPLORE TOPICS</div><h2>依主題閱讀</h2></div></div><div class="category-list" id="home-categories"><p class="muted">正在載入分類…</p></div></section>
   </main>
 <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
-    const db=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a');
     const $=s=>document.querySelector(s);
-    const esc=s=>String(s??'');
     const imageUrl=path=>path?'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+path.split('/').map(encodeURIComponent).join('/'):'https://images.unsplash.com/photo-1449247709967-d4461a6a6103?auto=format&fit=crop&w=1200&q=80';
     const siteBase=(document.querySelector('base')?.getAttribute('href')||'/').replace(/\/?$/,'/');
     const articleUrl=slug=>siteBase+'blog/article/?slug='+encodeURIComponent(slug);
-    const date=v=>v?new Date(v).toLocaleDateString('zh-TW'):'';
-    function card(p,category,cover){
-      const article=document.createElement('article');article.className='post-card';
-      const a=document.createElement('a');a.href=articleUrl(p.slug);
-      const img=document.createElement('img');img.src=cover;img.alt=p.title;img.loading='lazy';a.append(img);
-      const eyebrow=document.createElement('div');eyebrow.className='eyebrow';eyebrow.style.marginTop='16px';eyebrow.textContent=category;
-      const h=document.createElement('h3');const link=document.createElement('a');link.href=articleUrl(p.slug);link.textContent=p.title;h.append(link);
-      const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=date(p.published_at);meta.append(d);
-      const excerpt=document.createElement('p');excerpt.className='excerpt';excerpt.textContent=p.excerpt;
-      article.append(a,eyebrow,h,meta,excerpt);return article;
-    }
+    const date=v=>v?new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v)):'';
+    function card(p,category,cover){const article=document.createElement('article');article.className='post-card';const a=document.createElement('a');a.href=articleUrl(p.slug);const img=document.createElement('img');img.src=cover;img.alt=p.title;img.loading='lazy';a.append(img);const ey=document.createElement('div');ey.className='eyebrow';ey.style.marginTop='16px';ey.textContent=category;const h=document.createElement('h3'),link=document.createElement('a');link.href=articleUrl(p.slug);link.textContent=p.title;h.append(link);const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=date(p.published_at);meta.append(d);const ex=document.createElement('p');ex.className='excerpt';ex.textContent=p.excerpt;article.append(a,ey,h,meta,ex);return article;}
     try{
-      const [pr,cr,mr]=await Promise.all([
-        db.from('blog_posts').select('id,title,slug,excerpt,category_id,cover_image_id,is_featured,published_at,created_at').eq('status','published').not('published_at','is',null).order('published_at',{ascending:false}).limit(12),
-        db.from('blog_categories').select('id,name,slug').eq('is_active',true).order('sort_order'),
-        db.from('blog_media').select('id,storage_path').eq('status','active')
-      ]);
-      if(pr.error)throw pr.error;if(cr.error)throw cr.error;if(mr.error)throw mr.error;
-      const cats=new Map((cr.data||[]).map(c=>[c.id,c]));
-      const media=new Map((mr.data||[]).map(m=>[m.id,imageUrl(m.storage_path)]));
-      const posts=pr.data||[];
-      const cover=p=>media.get(p.cover_image_id)||imageUrl(null);
-      const featured=posts.find(p=>p.is_featured)||posts[0];
-      const featureBox=$('#home-featured');featureBox.replaceChildren();
-      if(featured){
-        const a=document.createElement('a');a.href=articleUrl(featured.slug);
-        const img=document.createElement('img');img.src=cover(featured);img.alt=featured.title;a.append(img);
-        const copy=document.createElement('div');copy.className='featured-copy';
-        const ey=document.createElement('div');ey.className='eyebrow';ey.textContent=cats.get(featured.category_id)?.name||'未分類';
-        const h=document.createElement('h3');const l=document.createElement('a');l.href=articleUrl(featured.slug);l.textContent=featured.title;h.append(l);
-        const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=date(featured.published_at);meta.append(d);
-        const ex=document.createElement('p');ex.className='excerpt';ex.textContent=featured.excerpt;
-        const read=document.createElement('a');read.className='text-link';read.href=articleUrl(featured.slug);read.textContent='閱讀文章 →';
-        copy.append(ey,h,meta,ex,read);featureBox.append(a,copy);
-      }else featureBox.textContent='目前尚無已發布的精選文章。';
-      const latest=$('#home-latest');latest.replaceChildren();
-      posts.filter(p=>p.id!==featured?.id).slice(0,3).forEach(p=>latest.append(card(p,cats.get(p.category_id)?.name||'未分類',cover(p))));
-      if(!latest.children.length){const p=document.createElement('p');p.className='muted';p.textContent='目前尚無其他已發布文章。';latest.append(p);}
-      const categoryBox=$('#home-categories');categoryBox.replaceChildren();
-      (cr.data||[]).forEach(c=>{const a=document.createElement('a');a.className='category-chip';a.href=siteBase+'blog/category/?slug='+encodeURIComponent(c.slug);a.textContent=c.name+'　↗';categoryBox.append(a);});
+      const response=await fetch('/api/public/posts',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('HTTP '+response.status);
+      const data=await response.json(),posts=(data.posts||[]).slice(0,12),categories=data.categories||[],media=new Map((data.media||[]).map(x=>[x.id,imageUrl(x.storage_path)])),cats=new Map(categories.map(c=>[c.id,c]));
+      const cover=p=>media.get(p.cover_image_id)||imageUrl(null),featured=posts.find(p=>p.is_featured)||posts[0],featureBox=$('#home-featured');featureBox.replaceChildren();
+      if(featured){const a=document.createElement('a');a.href=articleUrl(featured.slug);const img=document.createElement('img');img.src=cover(featured);img.alt=featured.title;a.append(img);const copy=document.createElement('div');copy.className='featured-copy';const ey=document.createElement('div');ey.className='eyebrow';ey.textContent=cats.get(featured.category_id)?.name||'未分類';const h=document.createElement('h3'),l=document.createElement('a');l.href=articleUrl(featured.slug);l.textContent=featured.title;h.append(l);const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=date(featured.published_at);meta.append(d);const ex=document.createElement('p');ex.className='excerpt';ex.textContent=featured.excerpt;const read=document.createElement('a');read.className='text-link';read.href=articleUrl(featured.slug);read.textContent='閱讀文章 →';copy.append(ey,h,meta,ex,read);featureBox.append(a,copy);}else featureBox.textContent='目前尚無已發布的精選文章。';
+      const latest=$('#home-latest');latest.replaceChildren();posts.filter(p=>p.id!==featured?.id).slice(0,3).forEach(p=>latest.append(card(p,cats.get(p.category_id)?.name||'未分類',cover(p))));if(!latest.children.length){const p=document.createElement('p');p.className='muted';p.textContent='目前尚無其他已發布文章。';latest.append(p);}
+      const categoryBox=$('#home-categories');categoryBox.replaceChildren();categories.forEach(c=>{const a=document.createElement('a');a.className='category-chip';a.href=siteBase+'blog/category/?slug='+encodeURIComponent(c.slug);a.textContent=c.name+'　↗';categoryBox.append(a);});
     }catch(e){$('#home-featured').textContent='文章載入失敗，請稍後再試。';$('#home-latest').textContent='暫時無法載入文章。';$('#home-categories').textContent='暫時無法載入分類。';console.error('Public blog loading failed',e);}
   </script>
 </BaseLayout>
