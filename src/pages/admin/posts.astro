@@ -74,302 +74,38 @@ import AdminNav from '../../components/AdminNav.astro';
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
     import { marked } from 'https://esm.sh/marked@15.0.7';
     import DOMPurify from 'https://esm.sh/dompurify@3.2.6';
-    const supabase = createClient('https://aaynitbvfhxttrmlmvlf.supabase.co', 'sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a', {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
-
-    const $ = (selector) => document.querySelector(selector);
-    const editor = $('#editor-panel');
-    const form = $('#post-form');
-    const message = $('#form-message');
-    const saveButton = $('#save-post');
-    let sessionUser = null;
-    let posts = [];
-    let categories = [];
-    let tags = [];
-    let postTags = [];
-    let mediaItems = [];
-    let previewVisible = false;
-    const contentEditor = $('#post-content');
-    const imageUrl = path => 'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+path.split('/').map(encodeURIComponent).join('/');
-    function insertAtCursor(text) {
-      const start=contentEditor.selectionStart,end=contentEditor.selectionEnd,value=contentEditor.value;
-      contentEditor.value=value.slice(0,start)+text+value.slice(end);
-      contentEditor.focus();contentEditor.selectionStart=contentEditor.selectionEnd=start+text.length;
-      updateContentPreview();
-    }
-    function updateContentPreview() {
-      if(!previewVisible)return;
-      $('#content-preview').innerHTML=DOMPurify.sanitize(marked.parse(contentEditor.value||''));
-    }
-    function renderMediaPicker() {
-      const q=$('#media-picker-search').value.trim().toLowerCase(),grid=$('#media-picker-grid');
-      grid.replaceChildren();
-      const items=mediaItems.filter(x=>(x.file_name+' '+(x.alt_text||'')).toLowerCase().includes(q));
-      if(!items.length){$('#media-picker-message').textContent='沒有符合條件的圖片。';return;}
-      $('#media-picker-message').textContent='選擇圖片即可插入游標位置。';
-      items.forEach(item=>{
-        const button=document.createElement('button');button.type='button';button.className='media-picker-item';
-        const img=document.createElement('img');img.src=imageUrl(item.storage_path);img.alt=item.alt_text||item.file_name;img.loading='lazy';
-        const name=document.createElement('span');name.textContent=item.file_name;
-        button.append(img,name);button.addEventListener('click',()=>{
-          const alt=(item.alt_text||item.file_name).replace(/[\\[\\]]/g,'');
-          insertAtCursor('\n\n!['+alt+']('+imageUrl(item.storage_path)+')\n\n');
-          $('#media-picker-dialog').close();
-        });
-        grid.append(button);
-      });
-    }
-
-    const slugify = (value) => {
-      const slug = value.toLowerCase().normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      return slug || 'post-' + Date.now().toString(36);
-    };
-    const escapeText = (value) => String(value ?? '');
-    const statusLabel = (value) => ({draft:'草稿',published:'已發布',archived:'已封存'}[value] || value);
-    const formatDate = (value) => value ? new Date(value).toLocaleString('zh-TW',{hour12:false}) : '—';
-    const setMessage = (text, error=false) => {
-      message.textContent = text;
-      message.style.color = error ? '#a33b32' : '';
-    };
-
-    function renderCategories() {
-      const select = $('#post-category');
-      select.replaceChildren(new Option('未分類',''));
-      categories.filter(c=>c.is_active).forEach(c=>select.add(new Option(c.name,c.id)));
-      const list = $('#category-list');
-      list.replaceChildren();
-      categories.forEach(category => {
-        const chip = document.createElement('span');
-        chip.className = 'category-chip';
-        chip.textContent = category.name + (category.is_active ? '' : '（已停用）');
-        list.append(chip);
-      });
-    }
-
-    function renderCoverOptions(selectedId='') {
-      const select=$('#post-cover-image');
-      select.replaceChildren(new Option('不設定封面圖片',''));
-      mediaItems.forEach(item=>select.add(new Option(item.file_name+' — '+(item.alt_text || '未設定替代文字'),item.id)));
-      select.value=selectedId || '';
-      updateCoverPreview();
-    }
-    function updateCoverPreview() {
-      const item=mediaItems.find(x=>x.id===$('#post-cover-image').value);
-      const preview=$('#post-cover-preview');
-      if(!item){preview.hidden=true;preview.removeAttribute('src');return;}
-      preview.hidden=false;
-      preview.alt=item.alt_text || item.file_name || '封面圖片預覽';
-      preview.onerror=()=>{preview.hidden=true;const note=$('#cover-preview-message');if(note)note.textContent='圖片載入失敗，請至圖片管理確認檔案是否存在。';};
-      preview.onload=()=>{const note=$('#cover-preview-message');if(note)note.textContent='圖片預覽已載入。';};
-      const note=$('#cover-preview-message');if(note)note.textContent='圖片載入中…';
-      preview.src='https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+item.storage_path.split('/').map(encodeURIComponent).join('/');
-    }
-
-    function renderPosts() {
-      const query = ($('#admin-search').value || '').trim().toLowerCase();
-      const status = $('#status-filter').value;
-      const rows = $('#admin-rows');
-      rows.replaceChildren();
-      const filtered = posts.filter(post => {
-        const matchesQuery = [post.title,post.slug,post.excerpt].join(' ').toLowerCase().includes(query);
-        return matchesQuery && (status === 'all' || post.status === status);
-      });
-      $('#post-count').textContent = '共 ' + posts.length + ' 篇，顯示 ' + filtered.length + ' 篇';
-      if (!filtered.length) {
-        const tr=document.createElement('tr'), td=document.createElement('td');
-        td.colSpan=5; td.textContent='目前沒有符合條件的文章。'; tr.append(td); rows.append(tr); return;
-      }
-      filtered.forEach(post => {
-        const tr=document.createElement('tr');
-        const title=document.createElement('td'); title.textContent=post.title; 
-        const category=document.createElement('td'); category.textContent=categories.find(c=>c.id===post.category_id)?.name || '未分類';
-        const statusCell=document.createElement('td'); const badge=document.createElement('span'); badge.className='status'; badge.textContent=statusLabel(post.status); statusCell.append(badge);
-        const updated=document.createElement('td'); updated.textContent=formatDate(post.updated_at);
-        const actions=document.createElement('td');
-        const edit=document.createElement('button'); edit.type='button'; edit.className='text-link'; edit.textContent='編輯'; edit.addEventListener('click',()=>openEditor(post));
-        const remove=document.createElement('button'); remove.type='button'; remove.className='text-link danger-link'; remove.textContent='刪除'; remove.style.marginLeft='14px'; remove.addEventListener('click',()=>deletePost(post));
-        actions.append(edit,remove); tr.append(title,category,statusCell,updated,actions); rows.append(tr);
-      });
-    }
-
-    async function loadData() {
-      $('#list-message').textContent='正在載入 Supabase 資料…';
-      const [categoryResult,postResult,tagResult,postTagResult,mediaResult] = await Promise.all([
-        supabase.from('blog_categories').select('id,name,slug,is_active,sort_order').order('sort_order'),
-        supabase.from('blog_posts').select('id,title,slug,excerpt,content,category_id,cover_image_id,status,is_featured,seo_title,seo_description,published_at,author_id,created_at,updated_at').order('updated_at',{ascending:false}),
-        supabase.from('blog_tags').select('id,name,slug').order('name'),
-        supabase.from('blog_post_tags').select('post_id,tag_id'),
-        supabase.from('blog_media').select('id,storage_path,file_name,alt_text,status').eq('status','active').order('created_at',{ascending:false})
-      ]);
-      const firstError = categoryResult.error || postResult.error || tagResult.error || postTagResult.error || mediaResult.error;
-      if (firstError) throw firstError;
-      categories=categoryResult.data || [];
-      posts=postResult.data || [];
-      tags=tagResult.data || [];
-      postTags=postTagResult.data || [];
-      mediaItems=mediaResult.data || [];
-      renderCategories(); renderPosts(); renderCoverOptions();
-      $('#list-message').textContent='資料已同步。';
-    }
-
-    function openEditor(post=null) {
-      form.reset();
-      delete $('#post-slug').dataset.edited;
-      $('#post-id').value=post?.id || '';
-      $('#editor-heading').textContent=post ? '編輯文章' : '新增文章';
-      $('#post-title').value=post?.title || '';
-      $('#post-slug').value=post?.slug || '';
-      $('#post-excerpt').value=post?.excerpt || '';
-      $('#post-content').value=post?.content || '';
-      $('#post-category').value=post?.category_id || '';
-      renderCoverOptions(post?.cover_image_id || '');
-      $('#post-status').value=post?.status || 'draft';
-      $('#post-featured').checked=!!post?.is_featured;
-      $('#post-seo-title').value=post?.seo_title || '';
-      $('#post-seo-description').value=post?.seo_description || '';
-      const names = post ? postTags.filter(x=>x.post_id===post.id).map(x=>tags.find(t=>t.id===x.tag_id)?.name).filter(Boolean) : [];
-      $('#post-tags').value=names.join('、');
-      setMessage('');
-      previewVisible=false;$('#content-preview-panel').hidden=true;$('#toggle-preview').textContent='預覽文章';$('#toggle-preview').setAttribute('aria-pressed','false');
-      editor.hidden=false;
-      editor.scrollIntoView({behavior:'smooth',block:'start'});
-      $('#post-title').focus();
-    }
-
-    function closeEditor() { editor.hidden=true; form.reset(); }
-
-    async function savePost(event) {
-      event.preventDefault();
-      if (!sessionUser) { setMessage('登入狀態已失效，請重新登入。',true); return; }
-      const title=$('#post-title').value.trim();
-      const slug=$('#post-slug').value.trim().toLowerCase();
-      if (!title) { setMessage('請輸入文章標題。',true); return; }
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { setMessage('網址代稱格式錯誤，請使用小寫英文、數字及連字號。',true); return; }
-      const status=$('#post-status').value;
-      const old=posts.find(p=>p.id===$('#post-id').value);
-      const payload={
-        title,slug,
-        excerpt:$('#post-excerpt').value.trim(),
-        content:$('#post-content').value,
-        category_id:$('#post-category').value || null,
-        cover_image_id:$('#post-cover-image').value || null,
-        status,
-        is_featured:$('#post-featured').checked,
-        seo_title:$('#post-seo-title').value.trim(),
-        seo_description:$('#post-seo-description').value.trim(),
-        author_id:old?.author_id || sessionUser.id,
-        published_at:status==='published' ? (old?.published_at || new Date().toISOString()) : (old?.published_at || null)
-      };
-      saveButton.disabled=true; saveButton.textContent='儲存中…'; setMessage('正在儲存文章…');
-      try {
-        let saved;
-        if (old) {
-          const {data,error}=await supabase.from('blog_posts').update(payload).eq('id',old.id).select('id').single();
-          if(error) throw error; saved=data;
-        } else {
-          const {data,error}=await supabase.from('blog_posts').insert(payload).select('id').single();
-          if(error) throw error; saved=data;
-        }
-
-        const tagNames=[...new Set($('#post-tags').value.split(/[，,、]/).map(x=>x.trim()).filter(Boolean))];
-        const selectedTagIds=[];
-        for (const [index,name] of tagNames.entries()) {
-          let tag=tags.find(t=>t.name.toLowerCase()===name.toLowerCase());
-          if (!tag) {
-            const {data,error}=await supabase.from('blog_tags').insert({name,slug:'tag-'+Date.now().toString(36)+'-'+index}).select('id,name,slug').single();
-            if(error) throw error;
-            tag=data; tags.push(tag);
-          }
-          selectedTagIds.push(tag.id);
-        }
-        const {error:deleteTagError}=await supabase.from('blog_post_tags').delete().eq('post_id',saved.id);
-        if(deleteTagError) throw deleteTagError;
-        if(selectedTagIds.length) {
-          const {error:insertTagError}=await supabase.from('blog_post_tags').insert(selectedTagIds.map(tag_id=>({post_id:saved.id,tag_id})));
-          if(insertTagError) throw insertTagError;
-        }
-        await loadData(); closeEditor();
-        $('#list-message').textContent='文章已儲存。若狀態為已發布，公開網站仍需完成前台資料串接與部署流程才會顯示。';
-      } catch(error) {
-        setMessage(error?.message || '儲存失敗，請稍後再試。',true);
-      } finally {
-        saveButton.disabled=false; saveButton.textContent='儲存文章';
-      }
-    }
-
-    async function deletePost(post) {
-      if (!confirm('確定永久刪除文章「'+post.title+'」？此操作無法復原。建議不再公開的文章改為封存。')) return;
-      $('#list-message').textContent='正在刪除…';
-      const {error}=await supabase.from('blog_posts').delete().eq('id',post.id);
-      if(error) { $('#list-message').textContent='刪除失敗：'+error.message; return; }
-      await loadData();
-      $('#list-message').textContent='文章已刪除。';
-    }
-
-    async function createCategory(event) {
-      event.preventDefault();
-      const name=$('#category-name').value.trim();
-      const slug=$('#category-slug').value.trim().toLowerCase() || slugify(name);
-      if(!name) return;
-      if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { $('#list-message').textContent='分類網址代稱格式錯誤。'; return; }
-      const {error}=await supabase.from('blog_categories').insert({name,slug,description:'',sort_order:(categories.length+1)*10,is_active:true});
-      if(error) { $('#list-message').textContent='新增分類失敗：'+error.message; return; }
-      $('#category-form').reset(); delete $('#category-slug').dataset.edited; await loadData();
-      $('#list-message').textContent='分類已新增。';
-    }
-
+    const supabase=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    const $=selector=>document.querySelector(selector),editor=$('#editor-panel'),form=$('#post-form'),message=$('#form-message'),saveButton=$('#save-post');
+    let sessionUser=null,accessToken='',posts=[],categories=[],tags=[],postTags=[],mediaItems=[],previewVisible=false;
+    const contentEditor=$('#post-content');
+    const imageUrl=path=>'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+String(path||'').split('/').map(encodeURIComponent).join('/');
+    const api=async(path,options={})=>{const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;};
+    function insertAtCursor(text){const start=contentEditor.selectionStart,end=contentEditor.selectionEnd,value=contentEditor.value;contentEditor.value=value.slice(0,start)+text+value.slice(end);contentEditor.focus();contentEditor.selectionStart=contentEditor.selectionEnd=start+text.length;updateContentPreview();}
+    function updateContentPreview(){if(previewVisible)$('#content-preview').innerHTML=DOMPurify.sanitize(marked.parse(contentEditor.value||''));}
+    function renderMediaPicker(){const q=$('#media-picker-search').value.trim().toLowerCase(),grid=$('#media-picker-grid');grid.replaceChildren();const items=mediaItems.filter(x=>(x.file_name+' '+(x.alt_text||'')).toLowerCase().includes(q));if(!items.length){$('#media-picker-message').textContent='沒有符合條件的圖片。';return;}$('#media-picker-message').textContent='選擇圖片即可插入游標位置。';items.forEach(item=>{const button=document.createElement('button');button.type='button';button.className='media-picker-item';const img=document.createElement('img');img.src=imageUrl(item.storage_path);img.alt=item.alt_text||item.file_name;img.loading='lazy';const name=document.createElement('span');name.textContent=item.file_name;button.append(img,name);button.addEventListener('click',()=>{insertAtCursor('\n\n!['+(item.alt_text||item.file_name).replace(/[\\[\\]]/g,'')+']('+imageUrl(item.storage_path)+')\n\n');$('#media-picker-dialog').close();});grid.append(button);});}
+    const slugify=value=>{const slug=value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return slug||'post-'+Date.now().toString(36);};
+    const statusLabel=value=>({draft:'草稿',published:'已發布',archived:'已封存'}[value]||value);
+    const formatDate=value=>value?new Date(value).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'—';
+    const setMessage=(text,error=false)=>{message.textContent=text;message.style.color=error?'#a33b32':'';};
+    function renderCategories(){const select=$('#post-category');select.replaceChildren(new Option('未分類',''));categories.filter(c=>c.is_active).forEach(c=>select.add(new Option(c.name,c.id)));const list=$('#category-list');list.replaceChildren();categories.forEach(c=>{const chip=document.createElement('span');chip.className='category-chip';chip.textContent=c.name+(c.is_active?'':'（已停用）');list.append(chip);});}
+    function renderCoverOptions(selectedId=''){const select=$('#post-cover-image');select.replaceChildren(new Option('不設定封面圖片',''));mediaItems.forEach(item=>select.add(new Option(item.file_name+' — '+(item.alt_text||'未設定替代文字'),item.id)));select.value=selectedId||'';updateCoverPreview();}
+    function updateCoverPreview(){const item=mediaItems.find(x=>x.id===$('#post-cover-image').value),preview=$('#post-cover-preview');if(!item){preview.hidden=true;preview.removeAttribute('src');return;}preview.hidden=false;preview.alt=item.alt_text||item.file_name;preview.onerror=()=>{preview.hidden=true;$('#cover-preview-message').textContent='圖片載入失敗，請至媒體庫確認檔案。';};preview.onload=()=>{$('#cover-preview-message').textContent='圖片預覽已載入。';};$('#cover-preview-message').textContent='圖片載入中…';preview.src=imageUrl(item.storage_path);}
+    function renderPosts(){const q=($('#admin-search').value||'').trim().toLowerCase(),status=$('#status-filter').value,rows=$('#admin-rows');rows.replaceChildren();const filtered=posts.filter(p=>[p.title,p.slug,p.excerpt].join(' ').toLowerCase().includes(q)&&(status==='all'||p.status===status));$('#post-count').textContent='共 '+posts.length+' 篇，顯示 '+filtered.length+' 篇';if(!filtered.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='目前沒有符合條件的文章。';tr.append(td);rows.append(tr);return;}filtered.forEach(post=>{const tr=document.createElement('tr'),title=document.createElement('td');title.textContent=post.title;const category=document.createElement('td');category.textContent=categories.find(c=>c.id===post.category_id)?.name||'未分類';const statusCell=document.createElement('td'),badge=document.createElement('span');badge.className='status';badge.textContent=statusLabel(post.status);statusCell.append(badge);const updated=document.createElement('td');updated.textContent=formatDate(post.updated_at);const actions=document.createElement('td'),edit=document.createElement('button'),remove=document.createElement('button');edit.type='button';edit.className='text-link';edit.textContent='編輯';edit.addEventListener('click',()=>openEditor(post));remove.type='button';remove.className='text-link danger-link';remove.textContent='刪除';remove.style.marginLeft='14px';remove.addEventListener('click',()=>deletePost(post));actions.append(edit,remove);tr.append(title,category,statusCell,updated,actions);rows.append(tr);});}
+    async function loadData(){ $('#list-message').textContent='正在載入 Cloudflare D1 資料…';const data=await api('/api/admin/posts');categories=data.categories||[];posts=data.posts||[];tags=data.tags||[];postTags=data.post_tags||[];mediaItems=data.media||[];renderCategories();renderPosts();renderCoverOptions();$('#list-message').textContent='已連線 Cloudflare D1，資料已同步。';}
+    function openEditor(post=null){form.reset();delete $('#post-slug').dataset.edited;$('#post-id').value=post?.id||'';$('#editor-heading').textContent=post?'編輯文章':'新增文章';$('#post-title').value=post?.title||'';$('#post-slug').value=post?.slug||'';$('#post-excerpt').value=post?.excerpt||'';$('#post-content').value=post?.content||'';$('#post-category').value=post?.category_id||'';renderCoverOptions(post?.cover_image_id||'');$('#post-status').value=post?.status||'draft';$('#post-featured').checked=!!post?.is_featured;$('#post-seo-title').value=post?.seo_title||'';$('#post-seo-description').value=post?.seo_description||'';$('#post-tags').value=post?postTags.filter(x=>x.post_id===post.id).map(x=>tags.find(t=>t.id===x.tag_id)?.name).filter(Boolean).join('、'):'';setMessage('');previewVisible=false;$('#content-preview-panel').hidden=true;$('#toggle-preview').textContent='預覽文章';$('#toggle-preview').setAttribute('aria-pressed','false');editor.hidden=false;editor.scrollIntoView({behavior:'smooth',block:'start'});$('#post-title').focus();}
+    function closeEditor(){editor.hidden=true;form.reset();}
+    async function savePost(event){event.preventDefault();if(!sessionUser){setMessage('登入狀態已失效，請重新登入。',true);return;}const title=$('#post-title').value.trim(),slug=$('#post-slug').value.trim().toLowerCase();if(!title){setMessage('請輸入文章標題。',true);return;}if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)){setMessage('網址代稱格式錯誤，請使用小寫英文、數字及連字號。',true);return;}const old=posts.find(p=>p.id===$('#post-id').value),status=$('#post-status').value,payload={title,slug,excerpt:$('#post-excerpt').value.trim(),content:$('#post-content').value,category_id:$('#post-category').value||null,cover_image_id:$('#post-cover-image').value||null,status,is_featured:$('#post-featured').checked,seo_title:$('#post-seo-title').value.trim(),seo_description:$('#post-seo-description').value.trim(),published_at:status==='published'?(old?.published_at||new Date().toISOString()):(old?.published_at||null),tags:[...new Set($('#post-tags').value.split(/[，,、]/).map(x=>x.trim()).filter(Boolean))]};saveButton.disabled=true;saveButton.textContent='儲存中…';setMessage('正在儲存至 Cloudflare D1…');try{if(old)await api('/api/admin/posts/'+encodeURIComponent(old.id),{method:'PUT',body:JSON.stringify(payload)});else await api('/api/admin/posts',{method:'POST',body:JSON.stringify(payload)});await loadData();closeEditor();$('#list-message').textContent='文章已儲存至 Cloudflare D1。';}catch(error){setMessage(error.message||'儲存失敗，請稍後再試。',true);}finally{saveButton.disabled=false;saveButton.textContent='儲存文章';}}
+    async function deletePost(post){if(!confirm('確定永久刪除文章「'+post.title+'」？此操作無法復原。建議不再公開的文章改為封存。'))return;$('#list-message').textContent='正在刪除…';try{await api('/api/admin/posts/'+encodeURIComponent(post.id),{method:'DELETE'});await loadData();$('#list-message').textContent='文章已刪除。';}catch(error){$('#list-message').textContent='刪除失敗：'+error.message;}}
+    async function createCategory(event){event.preventDefault();const name=$('#category-name').value.trim(),slug=$('#category-slug').value.trim().toLowerCase()||slugify(name);if(!name)return;if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)){ $('#list-message').textContent='分類網址代稱格式錯誤。';return;}try{await api('/api/admin/categories',{method:'POST',body:JSON.stringify({name,slug,sort_order:(categories.length+1)*10})});$('#category-form').reset();delete $('#category-slug').dataset.edited;await loadData();$('#list-message').textContent='分類已新增至 Cloudflare D1。';}catch(error){$('#list-message').textContent='新增分類失敗：'+error.message;}}
     $('#new-post').addEventListener('click',()=>openEditor());
-    document.querySelectorAll('[data-insert]').forEach(button=>button.addEventListener('click',()=>{
-      const kind=button.dataset.insert;
-      if(kind==='heading')insertAtCursor('\n\n## 小標題\n');
-      if(kind==='bold')insertAtCursor('**粗體文字**');
-      if(kind==='italic')insertAtCursor('*斜體文字*');
-      if(kind==='link')insertAtCursor('[連結文字](https://)');
-    }));
-    $('#insert-table').addEventListener('click',()=>{
-      const rows=Math.max(1,Math.min(10,Number(prompt('表格要幾列資料？（不含標題列，1–10）','3'))||3));
-      const cols=Math.max(1,Math.min(8,Number(prompt('表格要幾個欄位？（1–8）','3'))||3));
-      const header='| '+Array.from({length:cols},(_,i)=>'欄位 '+(i+1)).join(' | ')+' |';
-      const divider='| '+Array(cols).fill('---').join(' | ')+' |';
-      const body=Array.from({length:rows},()=> '| '+Array(cols).fill('內容').join(' | ')+' |').join('\n');
-      insertAtCursor('\n\n'+[header,divider,body].join('\n')+'\n\n');
-    });
+    document.querySelectorAll('[data-insert]').forEach(button=>button.addEventListener('click',()=>{const kind=button.dataset.insert;if(kind==='heading')insertAtCursor('\n\n## 小標題\n');if(kind==='bold')insertAtCursor('**粗體文字**');if(kind==='italic')insertAtCursor('*斜體文字*');if(kind==='link')insertAtCursor('[連結文字](https://)');}));
+    $('#insert-table').addEventListener('click',()=>{const rows=Math.max(1,Math.min(10,Number(prompt('表格要幾列資料？（不含標題列，1–10）','3'))||3)),cols=Math.max(1,Math.min(8,Number(prompt('表格要幾個欄位？（1–8）','3'))||3));const header='| '+Array.from({length:cols},(_,i)=>'欄位 '+(i+1)).join(' | ')+' |',divider='| '+Array(cols).fill('---').join(' | ')+' |',body=Array.from({length:rows},()=> '| '+Array(cols).fill('內容').join(' | ')+' |').join('\n');insertAtCursor('\n\n'+[header,divider,body].join('\n')+'\n\n');});
     $('#insert-media').addEventListener('click',()=>{renderMediaPicker();$('#media-picker-dialog').showModal();});
-    $('#close-media-picker').addEventListener('click',()=>$('#media-picker-dialog').close());
-    $('#media-picker-search').addEventListener('input',renderMediaPicker);
-    $('#toggle-preview').addEventListener('click',()=>{
-      previewVisible=!previewVisible;$('#content-preview-panel').hidden=!previewVisible;
-      $('#toggle-preview').textContent=previewVisible?'關閉預覽':'預覽文章';
-      $('#toggle-preview').setAttribute('aria-pressed',String(previewVisible));updateContentPreview();
-    });
-    contentEditor.addEventListener('input',updateContentPreview);
-    $('#close-editor').addEventListener('click',closeEditor);
-    $('#cancel-edit').addEventListener('click',closeEditor);
-    form.addEventListener('submit',savePost);
-    $('#admin-search').addEventListener('input',renderPosts);
-    $('#status-filter').addEventListener('change',renderPosts);
-    $('#category-form').addEventListener('submit',createCategory);
-    $('#post-cover-image').addEventListener('change',updateCoverPreview);
-    $('#post-title').addEventListener('input',()=>{if(!$('#post-id').value && !$('#post-slug').dataset.edited) $('#post-slug').value=slugify($('#post-title').value);});
-    $('#post-slug').addEventListener('input',()=>{$('#post-slug').dataset.edited='true';});
-    $('#post-slug').addEventListener('change',()=>{$('#post-slug').value=$('#post-slug').value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
-    $('#category-name').addEventListener('input',()=>{if(!$('#category-slug').dataset.edited) $('#category-slug').value=slugify($('#category-name').value);});
-    $('#category-slug').addEventListener('input',()=>{$('#category-slug').dataset.edited='true';});
-
-    try {
-      const {data:{session},error}=await supabase.auth.getSession();
-      if(error) throw error;
-      if(!session) throw new Error('登入狀態已失效，請重新登入。');
-      const {data:admin,error:adminError}=await supabase.from('blog_admins').select('user_id').eq('user_id',session.user.id).maybeSingle();
-      if(adminError || !admin) throw new Error('目前帳號沒有拾光誌管理者權限。');
-      sessionUser=session.user;
-      await loadData();
-    } catch(error) {
-      $('#list-message').textContent='無法載入文章資料：'+(error?.message || '未知錯誤');
-    }
+    $('#close-media-picker').addEventListener('click',()=>$('#media-picker-dialog').close());$('#media-picker-search').addEventListener('input',renderMediaPicker);
+    $('#toggle-preview').addEventListener('click',()=>{previewVisible=!previewVisible;$('#content-preview-panel').hidden=!previewVisible;$('#toggle-preview').textContent=previewVisible?'關閉預覽':'預覽文章';$('#toggle-preview').setAttribute('aria-pressed',String(previewVisible));updateContentPreview();});
+    contentEditor.addEventListener('input',updateContentPreview);$('#close-editor').addEventListener('click',closeEditor);$('#cancel-edit').addEventListener('click',closeEditor);form.addEventListener('submit',savePost);$('#admin-search').addEventListener('input',renderPosts);$('#status-filter').addEventListener('change',renderPosts);$('#category-form').addEventListener('submit',createCategory);$('#post-cover-image').addEventListener('change',updateCoverPreview);
+    $('#post-title').addEventListener('input',()=>{if(!$('#post-id').value&&!$('#post-slug').dataset.edited)$('#post-slug').value=slugify($('#post-title').value);});$('#post-slug').addEventListener('input',()=>{$('#post-slug').dataset.edited='true';});$('#post-slug').addEventListener('change',()=>{$('#post-slug').value=$('#post-slug').value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});$('#category-name').addEventListener('input',()=>{if(!$('#category-slug').dataset.edited)$('#category-slug').value=slugify($('#category-name').value);});$('#category-slug').addEventListener('input',()=>{$('#category-slug').dataset.edited='true';});
+    try{const {data:{session},error}=await supabase.auth.getSession();if(error)throw error;if(!session)throw new Error('登入狀態已失效，請重新登入。');accessToken=session.access_token;sessionUser=session.user;await loadData();}catch(error){$('#list-message').textContent='無法載入文章資料：'+(error?.message||'未知錯誤');}
   </script>
 
   <style>
