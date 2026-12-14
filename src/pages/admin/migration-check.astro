@@ -1,0 +1,75 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+---
+<BaseLayout title="資料雙軌比對｜拾光誌">
+  <main class="container admin-shell">
+    <AdminNav />
+    <div class="eyebrow">MIGRATION VERIFICATION</div>
+    <div class="section-heading admin-page-heading">
+      <h1 class="serif">資料雙軌比對</h1>
+      <a class="category-chip" href="/admin/">返回管理後台</a>
+    </div>
+    <p class="muted">以 Supabase 為來源，逐表比對 Cloudflare D1 測試資料庫。此檢查僅讀取資料，不會新增、修改或刪除任何資料。</p>
+    <section class="admin-panel">
+      <div class="section-heading">
+        <h2 class="serif">唯讀資料一致性檢查</h2>
+        <button type="button" class="button" id="run-check">開始比對</button>
+      </div>
+      <p id="check-status" class="muted" role="status">尚未執行。請先確認目前登入的是拾光誌管理者帳號。</p>
+      <div id="check-summary" hidden></div>
+      <div class="table-scroll">
+        <table class="admin-table">
+          <thead><tr><th>資料表</th><th>Supabase</th><th>Cloudflare D1</th><th>缺少</th><th>多出</th><th>欄位差異</th><th>結果</th></tr></thead>
+          <tbody id="check-rows"><tr><td colspan="7">按下「開始比對」後顯示結果。</td></tr></tbody>
+        </table>
+      </div>
+      <details id="check-details" hidden>
+        <summary>查看差異明細</summary>
+        <pre id="check-detail-content"></pre>
+      </details>
+    </section>
+    <section class="admin-panel">
+      <h2 class="serif">雙軌測試規則</h2>
+      <ul>
+        <li>Supabase 保留為正式來源，Cloudflare D1 目前只作測試目標。</li>
+        <li>這個比對只讀取資料，不會把任一邊的內容覆寫到另一邊。</li>
+        <li>筆數、主鍵及欄位內容全部一致，才算資料比對通過。</li>
+        <li>圖片檔案目前仍位於 Supabase Storage；本檢查比對的是媒體中繼資料與路徑。</li>
+        <li>管理者登入仍使用 Supabase Auth，D1 API 會再次驗證管理者名單。</li>
+      </ul>
+    </section>
+  </main>
+  <script is:inline type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+    const supabase=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    const $=s=>document.querySelector(s);
+    const labels={blog_admins:'管理者',blog_categories:'文章分類',blog_tags:'文章標籤',blog_news_import_batches:'新聞匯入批次',blog_media:'媒體庫',blog_posts:'文章',blog_post_tags:'文章標籤關聯',blog_news_articles:'新聞文章',blog_site_settings:'網站設定',blog_audit_logs:'操作紀錄'};
+    $('#run-check').addEventListener('click',async()=>{
+      const button=$('#run-check');button.disabled=true;button.textContent='比對中…';$('#check-status').textContent='正在分別讀取 Supabase 與 Cloudflare D1，請稍候…';$('#check-summary').hidden=true;$('#check-details').hidden=true;
+      try{
+        const {data:{session},error}=await supabase.auth.getSession();if(error||!session)throw new Error('登入狀態已失效，請重新登入。');
+        const response=await fetch('/api/admin/migration-check',{headers:{Authorization:'Bearer '+session.access_token,Accept:'application/json'}});
+        const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||data.error||('HTTP '+response.status));
+        const rows=$('#check-rows');rows.replaceChildren();
+        data.comparisons.forEach(item=>{
+          const tr=document.createElement('tr'),values=[labels[item.table]||item.table,item.supabase_rows,item.d1_rows,item.missing_in_d1,item.extra_in_d1,item.field_differences];
+          values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value);tr.append(td);});
+          const status=document.createElement('td');status.textContent=item.supabase_rows===item.d1_rows&&item.missing_in_d1===0&&item.extra_in_d1===0&&item.field_differences===0?'一致':'有差異';tr.append(status);rows.append(tr);
+        });
+        const passed=data.status==='match';$('#check-summary').hidden=false;$('#check-summary').textContent=passed?'十張資料表全部一致。':'發現資料差異，請先修正，不可切換正式環境。';$('#check-summary').className=passed?'check-pass':'check-fail';
+        $('#check-status').textContent='比對時間：'+new Date(data.checked_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+'；執行者：'+data.checked_by+'；模式：唯讀。';
+        const differences=data.comparisons.filter(x=>x.examples?.length).map(x=>({table:x.table,examples:x.examples}));if(differences.length){$('#check-details').hidden=false;$('#check-detail-content').textContent=JSON.stringify(differences,null,2);}
+      }catch(error){$('#check-status').textContent='比對失敗：'+(error.message||'未知錯誤');}
+      finally{button.disabled=false;button.textContent='重新比對';}
+    });
+  </script>
+  <style>
+    .admin-page-heading{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:16px;width:100%;text-align:left!important}
+    .admin-page-heading h1{margin:0!important;text-align:left!important}
+    #check-summary{margin:12px 0;padding:12px 14px;border-radius:6px}
+    .check-pass{background:#e8f3e8;color:#24552b}.check-fail{background:#fff0e8;color:#8a3d18}
+    #check-detail-content{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f2ec;padding:12px;max-height:360px;overflow:auto;font-size:12px}
+    @media(max-width:700px){.admin-page-heading{flex-direction:row!important;align-items:center!important;justify-content:space-between!important}}
+  </style>
+</BaseLayout>
