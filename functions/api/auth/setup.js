@@ -12,7 +12,7 @@ export async function onRequestPost({ request, env }) {
     const password = typeof body.password === "string" ? body.password : "";
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
-        password.length < 12 || password.length > 1024) {
+        password.length < 8 || password.length > 1024) {
       return jsonResponse({ error: "invalid_setup_data" }, 400);
     }
 
