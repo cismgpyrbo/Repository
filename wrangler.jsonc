@@ -18,7 +18,15 @@
           "database_name": "shiguangzhi-db",
           "database_id": "f1a5ef47-6844-4e87-893f-2f7c9c1cb1a3"
         }
-      ]
+      ],
+      "vars": {
+        "SUPABASE_URL": "https://aaynitbvfhxttrmlmvlf.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a"
+      }
     }
+  },
+  "vars": {
+    "SUPABASE_URL": "https://aaynitbvfhxttrmlmvlf.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a"
   }
 }
