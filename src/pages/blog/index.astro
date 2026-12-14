@@ -12,8 +12,6 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
     <p id="load-error" class="muted" role="status"></p>
   </main>
   <script is:inline type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
-    const db=createClient('https://aaynitbvfhxttrmlmvlf.supabase.co','sb_publishable_NboWNFpuMgsFAP0j-_3keg_jQIGLI2a');
     const $=s=>document.querySelector(s);let posts=[];let categories=[];let media=new Map();let category='all';
     const siteBase=(document.querySelector('base')?.getAttribute('href')||'/').replace(/\/?$/,'/');const articleUrl=slug=>siteBase+'blog/article/?slug='+encodeURIComponent(slug);
     const imgUrl=path=>path?'https://aaynitbvfhxttrmlmvlf.supabase.co/storage/v1/object/public/blog-media/'+path.split('/').map(encodeURIComponent).join('/'):'https://images.unsplash.com/photo-1449247709967-d4461a6a6103?auto=format&fit=crop&w=1000&q=80';
@@ -25,19 +23,16 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
         const a=document.createElement('a');a.href=articleUrl(p.slug);const im=document.createElement('img');im.src=media.get(p.cover_image_id)||imgUrl(null);im.alt=p.title;im.loading='lazy';a.append(im);
         const ey=document.createElement('div');ey.className='eyebrow';ey.style.marginTop='16px';ey.textContent=c?.name||'未分類';
         const h=document.createElement('h3');const l=document.createElement('a');l.href=articleUrl(p.slug);l.textContent=p.title;h.append(l);
-        const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=p.published_at?new Date(p.published_at).toLocaleDateString('zh-TW'):'';meta.append(d);
+        const meta=document.createElement('div');meta.className='meta';const d=document.createElement('span');d.textContent=p.published_at?new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(p.published_at)):'';meta.append(d);
         const ex=document.createElement('p');ex.className='excerpt';ex.textContent=p.excerpt;article.append(a,ey,h,meta,ex);grid.append(article);
       });
       $('#empty-state').hidden=shown>0;
     }
     try{
-      const [p,c,m]=await Promise.all([
-        db.from('blog_posts').select('id,title,slug,excerpt,category_id,cover_image_id,published_at').eq('status','published').not('published_at','is',null).order('published_at',{ascending:false}),
-        db.from('blog_categories').select('id,name,slug').eq('is_active',true).order('sort_order'),
-        db.from('blog_media').select('id,storage_path').eq('status','active')
-      ]);
-      if(p.error)throw p.error;if(c.error)throw c.error;if(m.error)throw m.error;
-      posts=p.data||[];categories=c.data||[];(m.data||[]).forEach(x=>media.set(x.id,imgUrl(x.storage_path)));
+      const response=await fetch('/api/public/posts',{headers:{Accept:'application/json'}});
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      const data=await response.json();
+      posts=data.posts||[];categories=data.categories||[];(data.media||[]).forEach(x=>media.set(x.id,imgUrl(x.storage_path)));
       const box=$('#blog-categories');categories.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='category-chip filter';b.textContent=c.name;b.addEventListener('click',()=>{category=c.id;box.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));render();});box.append(b);});
       $('#post-search').addEventListener('input',render);$('#clear-search').addEventListener('click',()=>{$('#post-search').value='';render();});render();
     }catch(e){$('#post-grid').textContent='文章載入失敗，請稍後再試。';$('#load-error').textContent=e.message;console.error(e);}
